@@ -1,0 +1,19 @@
+# OpenJarvis configuration
+# Hardware: Intel64 Family 6 Model 158 Stepping 10, GenuineIntel (6 cores, 11.9 GB RAM)
+# GPU: NVIDIA GeForce GTX 1050 Ti (4.0 GB VRAM)
+# Full reference config: jarvis init --full
+
+[engine]
+default = "ollama"
+
+[engine.ollama]
+# host = "http://localhost:11434"  # set to remote URL if engine runs elsewhere
+
+[intelligence]
+default_model = "qwen3.5:2b"
+
+[agent]
+default_agent = "simple"
+
+[tools]
+enabled = ["code_interpreter", "web_search", "file_read", "shell_exec"]
