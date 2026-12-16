@@ -17,3 +17,8 @@ default_agent = "simple"
 
 [tools]
 enabled = ["code_interpreter", "web_search", "file_read", "shell_exec"]
+
+[digest]
+persona = "jarvis-br"
+honorific = "Thiago"
+timezone = "America/Sao_Paulo"
