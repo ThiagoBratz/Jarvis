@@ -15,11 +15,32 @@ OpenJarvis é dos seus autores.
 | Do OpenJarvis | Feito por mim |
 |---|---|
 | Motor de IA, agentes e ferramentas | Configuração para o meu PC e minha rotina |
-| Comando de briefing (`jarvis digest`) | Interface em tela cheia com orbe animado *(Etapa 2)* |
-| Conectores de dados | Persona em português (`Personas/jarvis-br.md`) e briefing com notícias do G1 e do Tecnoblog |
-| | Cards com Notion, clima e notícias *(Etapa 2)* |
+| Comando de briefing (`jarvis digest`) | JARVIS Hub: servidor FastAPI próprio que usa o OpenJarvis como biblioteca |
+| Conectores de dados | Persona em português (`Personas/jarvis-br.md`) e briefing com notícias da Agência Brasil e do Tecnoblog |
+| | Tela em tela cheia com orbe animado e cards de clima e notícias (`hub/`) |
+| | Agenda do Notion e voz local *(Etapa 2, em andamento)* |
 | | API em FastAPI para a Alexa *(Etapa 3)* |
 | | Skill "Alexa, pede pro Jarvis…" *(Etapa 3)* |
+
+## ▶️ Como rodar
+
+1. Instale o OpenJarvis e o Ollama (ver *Meu ambiente*).
+2. Copie `Personas/jarvis-br.md` para `~/.openjarvis/prompts/personas/` e use as
+   configurações de `config/` em `~/.openjarvis/`.
+3. Dê dois cliques em `scripts/iniciar-jarvis.bat`. A tela abre em tela cheia.
+   - **Clique no orbe ou aperte espaço:** o JARVIS fala o briefing do dia.
+   - **R:** gera um briefing novo. **Esc:** para de falar. **Alt+F4:** fecha a tela.
+
+### Como funciona
+
+```
+Navegador (tela cheia)  ──►  JARVIS Hub (FastAPI, 127.0.0.1:8080)  ──►  OpenJarvis (biblioteca)
+  orbe em canvas              /api/clima     → OpenWeatherMap (°C)        conector news_rss
+  cards de vidro              /api/noticias  → conector do OpenJarvis     agente morning_digest
+  voz pt-BR                   /api/briefing  → agente de briefing          Ollama (qwen3.5:2b)
+```
+
+O Hub escuta só em `127.0.0.1`, então nada fica exposto na rede.
 
 ## 🗺️ Roadmap
 
@@ -52,6 +73,10 @@ OpenJarvis é dos seus autores.
   num caminho relativo à pasta do terminal ou em `~/.openjarvis/prompts/personas/`.
   Resolvido copiando o arquivo para essa segunda pasta, que também sobrevive a
   reinstalações do OpenJarvis.
+- **O G1 não aparecia no briefing:** o site manda a cadeia de certificados
+  incompleta e o Python recusa a conexão (`CERTIFICATE_VERIFY_FAILED`); o conector
+  do OpenJarvis pula o feed sem avisar. Descobri com um script de diagnóstico e
+  troquei pela Agência Brasil.
 - **O briefing inventava dados de fontes desconectadas:** com saúde, agenda e
   e-mail sem credenciais, o modelo pequeno preenchia o vazio. Resolvido ligando só
   as seções com dados reais (`sections = ["world"]` e `[digest.world]`), o formato
@@ -65,7 +90,12 @@ config/
   news_rss.json            # feeds de notícias do briefing
 Personas/
   jarvis-br.md             # persona do JARVIS em português (copiar para ~/.openjarvis/prompts/personas/)
+hub/
+  app.py                   # API FastAPI dos cards (clima, notícias, briefing)
+  __main__.py              # inicia o servidor e abre a tela em modo quiosque
+  static/                  # tela: index.html, style.css, app.js (orbe em canvas)
 scripts/
+  iniciar-jarvis.bat       # liga o JARVIS (servidor + tela cheia)
   testar-briefing.bat      # testa o conector de notícias e gera o briefing
 ```
 

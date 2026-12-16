@@ -1,0 +1,120 @@
+:root {
+  --fundo: #02060d;
+  --ciano: #4fd8ff;
+  --ciano-fraco: rgba(79, 216, 255, 0.18);
+  --texto: #d8f3ff;
+  --texto-fraco: #7fa9bd;
+  --vidro: rgba(8, 24, 40, 0.55);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  height: 100%;
+  background: radial-gradient(ellipse at center, #071a2c 0%, var(--fundo) 70%);
+  color: var(--texto);
+  font-family: "Segoe UI", system-ui, sans-serif;
+  overflow: hidden;
+  cursor: default;
+}
+
+/* Grade sutil de fundo, estilo HUD */
+.grade {
+  position: fixed; inset: 0; pointer-events: none;
+  background-image:
+    linear-gradient(var(--ciano-fraco) 1px, transparent 1px),
+    linear-gradient(90deg, var(--ciano-fraco) 1px, transparent 1px);
+  background-size: 64px 64px;
+  opacity: 0.12;
+  mask-image: radial-gradient(ellipse at center, black 30%, transparent 75%);
+}
+
+.topo {
+  position: fixed; top: 0; left: 0; right: 0;
+  display: flex; justify-content: space-between; align-items: flex-start;
+  padding: 2.2vh 3vw;
+}
+.hora { font-size: 4.2rem; font-weight: 200; letter-spacing: 0.05em; line-height: 1; }
+.data { color: var(--texto-fraco); font-size: 1.1rem; margin-top: 0.4rem; }
+.marca { color: var(--ciano); letter-spacing: 0.6em; font-size: 1rem; opacity: 0.8; padding-top: 0.6rem; }
+
+/* Palco: orbe no meio, cards em volta */
+.palco {
+  height: 100%;
+  display: grid;
+  grid-template-columns: 1fr minmax(420px, 1.1fr) 1fr;
+  grid-template-rows: 1fr 1fr;
+  grid-template-areas:
+    "clima   centro noticias"
+    "agenda  centro noticias";
+  gap: 3vh 2vw;
+  padding: 16vh 3vw 15vh;
+}
+.card-clima    { grid-area: clima;    align-self: end; }
+.card-agenda   { grid-area: agenda;   align-self: start; }
+.card-noticias { grid-area: noticias; align-self: center; }
+.centro {
+  grid-area: centro;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+}
+
+#orbe { width: min(520px, 42vh); height: min(520px, 42vh); cursor: pointer; }
+.estado {
+  margin-top: 1rem; color: var(--texto-fraco); font-size: 0.95rem;
+  letter-spacing: 0.15em; text-transform: uppercase; min-height: 1.4em;
+}
+
+/* Cards de vidro */
+.card {
+  background: var(--vidro);
+  border: 1px solid rgba(79, 216, 255, 0.35);
+  border-radius: 14px;
+  padding: 1.2rem 1.4rem;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 0 24px rgba(79, 216, 255, 0.12), inset 0 0 24px rgba(79, 216, 255, 0.05);
+  max-width: 440px; width: 100%;
+  justify-self: center;
+  opacity: 0; transform: translateY(12px);
+  transition: opacity 0.8s ease, transform 0.8s ease;
+}
+.card.visivel { opacity: 1; transform: none; }
+.card h2 {
+  font-size: 0.8rem; font-weight: 600; letter-spacing: 0.35em; text-transform: uppercase;
+  color: var(--ciano); margin-bottom: 0.9rem;
+}
+.vazio { color: var(--texto-fraco); font-size: 0.95rem; line-height: 1.5; }
+
+.flutua.visivel { animation: flutuar 7s ease-in-out infinite; }
+.atraso.visivel { animation-delay: -2.3s; }
+.atraso2.visivel { animation-delay: -4.6s; }
+@keyframes flutuar {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-8px); }
+}
+
+/* Clima */
+.clima-agora { display: flex; align-items: center; gap: 0.8rem; }
+.clima-agora img { width: 72px; height: 72px; filter: drop-shadow(0 0 8px rgba(79, 216, 255, 0.5)); }
+.clima-temp { font-size: 3.2rem; font-weight: 200; }
+.clima-desc { color: var(--texto-fraco); text-transform: capitalize; }
+.clima-extra { display: flex; gap: 1.2rem; margin: 0.6rem 0 0.9rem; font-size: 0.9rem; color: var(--texto-fraco); }
+.clima-prev { display: flex; justify-content: space-between; border-top: 1px solid var(--ciano-fraco); padding-top: 0.7rem; }
+.clima-prev div { text-align: center; font-size: 0.85rem; color: var(--texto-fraco); }
+.clima-prev img { width: 36px; height: 36px; display: block; margin: 0 auto; }
+.clima-prev b { color: var(--texto); font-weight: 500; }
+
+/* Notícias */
+.noticias { list-style: none; display: flex; flex-direction: column; gap: 0.75rem; }
+.noticias li { font-size: 0.95rem; line-height: 1.35; padding-left: 0.8rem; border-left: 2px solid var(--ciano-fraco); }
+.noticias small { display: block; color: var(--texto-fraco); font-size: 0.75rem; margin-top: 0.15rem; }
+
+/* Legenda do que o JARVIS está falando */
+.legenda {
+  position: fixed; left: 0; right: 0; bottom: 0;
+  padding: 0 12vw 4vh; text-align: center;
+}
+#fala {
+  font-size: 1.25rem; line-height: 1.5; color: var(--texto);
+  text-shadow: 0 0 12px rgba(79, 216, 255, 0.35);
+  max-height: 4.5em; overflow: hidden;
+}

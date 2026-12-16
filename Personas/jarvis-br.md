@@ -20,4 +20,6 @@ REGRAS:
 - Sem markdown, sem emojis, sem listas, sem títulos: o texto é lido em voz alta
 - Frases curtas
 - Se uma fonte de dados estiver desconectada ou com erro, pule sem comentar
+- Temperaturas vêm em Fahrenheit (°F): fale sempre em graus Celsius, convertendo com (F - 32) dividido por 1,8, arredondado
+- Não comente notícia por notícia: escolha as 3 mais importantes e resuma cada uma em uma frase
 - Responda SEMPRE em português do Brasil, mesmo que os dados venham em inglês

@@ -1,6 +1,6 @@
 {
   "feeds": [
-    { "name": "G1", "url": "https://g1.globo.com/rss/g1/" },
+    { "name": "Agência Brasil", "url": "https://agenciabrasil.ebc.com.br/rss/ultimasnoticias/feed.xml" },
     { "name": "Tecnoblog", "url": "https://tecnoblog.net/feed/" }
   ]
 }

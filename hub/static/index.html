@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>J.A.R.V.I.S.</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="grade"></div>
+
+  <header class="topo">
+    <div>
+      <div id="hora" class="hora">--:--</div>
+      <div id="data" class="data"></div>
+    </div>
+    <div class="marca">J.A.R.V.I.S.</div>
+  </header>
+
+  <main class="palco">
+    <section class="card card-clima flutua" id="card-clima">
+      <h2>Clima</h2>
+      <div class="conteudo"><p class="vazio">Carregando…</p></div>
+    </section>
+
+    <section class="card card-agenda flutua atraso" id="card-agenda">
+      <h2>Agenda</h2>
+      <div class="conteudo"><p class="vazio">Carregando…</p></div>
+    </section>
+
+    <div class="centro">
+      <canvas id="orbe" width="520" height="520" title="Clique para o briefing"></canvas>
+      <div id="estado" class="estado">Clique no orbe ou aperte espaço</div>
+    </div>
+
+    <section class="card card-noticias flutua atraso2" id="card-noticias">
+      <h2>Notícias</h2>
+      <div class="conteudo"><p class="vazio">Carregando…</p></div>
+    </section>
+  </main>
+
+  <footer class="legenda">
+    <p id="fala"></p>
+  </footer>
+
+  <audio id="audio" preload="none"></audio>
+  <script src="app.js"></script>
+</body>
+</html>
