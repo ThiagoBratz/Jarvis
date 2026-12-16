@@ -18,7 +18,7 @@ OpenJarvis é dos seus autores.
 | Comando de briefing (`jarvis digest`) | JARVIS Hub: servidor FastAPI próprio que usa o OpenJarvis como biblioteca |
 | Conectores de dados | Persona em português (`Personas/jarvis-br.md`) e briefing com notícias da Agência Brasil e do Tecnoblog |
 | | Tela em tela cheia com orbe animado e cards de clima e notícias (`hub/`) |
-| | Agenda do Notion e voz local *(Etapa 2, em andamento)* |
+| | Card e frase de agenda lidos do Google Agenda (o mesmo do Notion Calendar) via iCal |
 | | API em FastAPI para a Alexa *(Etapa 3)* |
 | | Skill "Alexa, pede pro Jarvis…" *(Etapa 3)* |
 
@@ -27,7 +27,12 @@ OpenJarvis é dos seus autores.
 1. Instale o OpenJarvis e o Ollama (ver *Meu ambiente*).
 2. Copie `Personas/jarvis-br.md` para `~/.openjarvis/prompts/personas/` e use as
    configurações de `config/` em `~/.openjarvis/`.
-3. Dê dois cliques em `scripts/iniciar-jarvis.bat`. A tela abre em tela cheia.
+3. Dê dois cliques em `scripts/instalar-dependencias.bat` (bibliotecas da agenda).
+4. Crie em `~/.openjarvis/connectors/`:
+   - `weather.json`: `{"api_key": "...", "location": "Porto Alegre,BR"}` (chave grátis do OpenWeatherMap)
+   - `agenda.json`: `{"ics_url": "..."}` (Google Agenda → Configurações → Integrar agenda →
+     *Endereço secreto no formato iCal*). Esses dois arquivos têm segredos e **nunca** vão para o Git.
+5. Dê dois cliques em `scripts/iniciar-jarvis.bat`. A tela abre em tela cheia.
    - **Clique no orbe ou aperte espaço:** o JARVIS fala o briefing do dia.
    - **R:** gera um briefing novo. **Esc:** para de falar. **Alt+F4:** fecha a tela.
 
@@ -38,6 +43,7 @@ Navegador (tela cheia)  ──►  JARVIS Hub (FastAPI, 127.0.0.1:8080)  ──�
   orbe em canvas              /api/clima     → OpenWeatherMap (°C)        conector news_rss
   cards de vidro              /api/noticias  → conector do OpenJarvis     agente morning_digest
   voz pt-BR                   /api/briefing  → agente de briefing          Ollama (qwen3.5:2b)
+                              /api/agenda    → Google Agenda (iCal)
 ```
 
 O Hub escuta só em `127.0.0.1`, então nada fica exposto na rede.
@@ -96,6 +102,8 @@ hub/
   static/                  # tela: index.html, style.css, app.js (orbe em canvas)
 scripts/
   iniciar-jarvis.bat       # liga o JARVIS (servidor + tela cheia)
+  instalar-dependencias.bat # bibliotecas extras do Hub (agenda)
+  reiniciar-jarvis.bat     # fecha e liga de novo o Hub e a tela
   testar-briefing.bat      # testa o conector de notícias e gera o briefing
 ```
 

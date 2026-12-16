@@ -108,6 +108,14 @@ html, body {
 .noticias li { font-size: 0.95rem; line-height: 1.35; padding-left: 0.8rem; border-left: 2px solid var(--ciano-fraco); }
 .noticias small { display: block; color: var(--texto-fraco); font-size: 0.75rem; margin-top: 0.15rem; }
 
+/* Agenda */
+.agenda { list-style: none; display: flex; flex-direction: column; gap: 0.6rem; }
+.agenda li { font-size: 0.95rem; padding-left: 0.8rem; border-left: 2px solid var(--ciano-fraco); }
+.agenda li.agora { border-left-color: var(--ciano); color: #fff; }
+.agenda small { display: block; color: var(--texto-fraco); font-size: 0.75rem; margin-top: 0.1rem; }
+.agenda li.agora small { color: var(--ciano); }
+.card h3 { font-size: 0.7rem; letter-spacing: 0.3em; text-transform: uppercase; color: var(--texto-fraco); margin: 0.9rem 0 0.5rem; font-weight: 600; }
+
 /* Legenda do que o JARVIS está falando */
 .legenda {
   position: fixed; left: 0; right: 0; bottom: 0;

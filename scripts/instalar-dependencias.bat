@@ -1,0 +1,17 @@
+@echo off
+rem Instala no venv do OpenJarvis as bibliotecas extras do JARVIS Hub.
+rem Rode de novo depois de reinstalar/atualizar o OpenJarvis (o uv sync remove pacotes extras).
+set PY=%LOCALAPPDATA%\OpenJarvis\src\.venv\Scripts\python.exe
+set LOG=%USERPROFILE%\.openjarvis\instalar.txt
+set UV=
+for %%U in (uv.exe) do set UV=%%~$PATH:U
+if not defined UV if exist "%USERPROFILE%\.local\bin\uv.exe" set UV=%USERPROFILE%\.local\bin\uv.exe
+if not defined UV if exist "%LOCALAPPDATA%\OpenJarvis\bin\uv.exe" set UV=%LOCALAPPDATA%\OpenJarvis\bin\uv.exe
+echo uv: %UV% > "%LOG%"
+if defined UV (
+  "%UV%" pip install --python "%PY%" icalendar recurring-ical-events >> "%LOG%" 2>&1
+) else (
+  "%PY%" -m pip install icalendar recurring-ical-events >> "%LOG%" 2>&1
+)
+"%PY%" -c "import icalendar, recurring_ical_events; print('OK: bibliotecas da agenda instaladas')" >> "%LOG%" 2>&1
+type "%LOG%"

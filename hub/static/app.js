@@ -84,15 +84,44 @@ async function carregarNoticias() {
   }
 }
 
+let agendaAtual = null;
+
+function itemAgenda(e) {
+  const quando = e.dia_todo ? "Dia todo" : `${e.inicio}–${e.fim}`;
+  return el("li", { class: e.agora ? "agora" : "" }, e.titulo, el("small", {}, e.agora ? `Agora · ${quando}` : quando));
+}
+
 async function carregarAgenda() {
   try {
     const a = await api("/api/agenda");
     if (!a.configurado) {
-      return mostrarCard("card-agenda", el("p", { class: "vazio" }, "Agenda do Notion: em breve."));
+      agendaAtual = null;
+      return mostrarCard("card-agenda", el("p", { class: "vazio" },
+        "Cole o endereço secreto iCal do Google Agenda em .openjarvis\\connectors\\agenda.json"));
     }
+    agendaAtual = a;
+    const partes = [];
+    if (a.hoje.length) partes.push(el("ul", { class: "agenda" }, ...a.hoje.slice(0, 5).map(itemAgenda)));
+    else partes.push(el("p", { class: "vazio" }, "Nada mais para hoje."));
+    if (a.amanha.length) {
+      partes.push(el("h3", {}, "Amanhã"));
+      partes.push(el("ul", { class: "agenda" }, ...a.amanha.slice(0, a.hoje.length ? 2 : 4).map(itemAgenda)));
+    }
+    mostrarCard("card-agenda", ...partes);
   } catch (erro) {
     mostrarCard("card-agenda", el("p", { class: "vazio" }, `Agenda indisponível: ${erro.message}`));
   }
+}
+
+// Frase da agenda, montada aqui (sem IA), para o JARVIS nunca inventar compromisso
+function fraseAgenda() {
+  if (!agendaAtual) return "";
+  const nomes = (lista) => lista.map((e) => (e.dia_todo ? e.titulo : `${e.titulo} às ${e.inicio.replace(":00", "h").replace(":", "h")}`));
+  const juntar = (itens) => itens.length > 1 ? `${itens.slice(0, -1).join(", ")} e ${itens.at(-1)}` : itens[0];
+  const hoje = agendaAtual.hoje.filter((e) => !e.agora);
+  if (hoje.length) return `Na agenda de hoje ainda tem ${juntar(nomes(hoje.slice(0, 4)))}.`;
+  if (agendaAtual.amanha.length) return `Hoje a agenda está livre. Amanhã tem ${juntar(nomes(agendaAtual.amanha.slice(0, 3)))}.`;
+  return "Sua agenda está livre hoje e amanhã.";
 }
 
 // ------------------------------------------------------------------- orbe
@@ -276,6 +305,9 @@ function falarComAudio(lista) {
 
 async function falar(briefing) {
   const lista = frases(limparTexto(briefing.texto));
+  const agenda = fraseAgenda();
+  // A frase da agenda entra logo depois da saudação (só na voz do navegador)
+  if (agenda && !briefing.audio) lista.splice(1, 0, agenda);
   orbe.estado = "falando";
   setEstado("Falando · Esc para parar");
   if (briefing.audio) await falarComAudio(lista);
@@ -330,4 +362,5 @@ carregarNoticias();
 carregarAgenda();
 setInterval(carregarClima, 15 * 60 * 1000);
 setInterval(carregarNoticias, 10 * 60 * 1000);
+setInterval(carregarAgenda, 5 * 60 * 1000);
 requestAnimationFrame(desenharOrbe);

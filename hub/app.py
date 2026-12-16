@@ -193,10 +193,76 @@ async def audio_briefing():
 
 
 # --------------------------------------------------------------- agenda
+# A agenda vem do Google Agenda (a mesma que o Notion Calendar mostra), pelo
+# "endereço secreto no formato iCal", guardado em
+# ~/.openjarvis/connectors/agenda.json -> {"ics_url": "https://calendar.google.com/..."}
+# Esse link dá acesso de leitura à agenda: nunca vai para o repositório.
+def _eventos_do_ics(texto_ics: str) -> dict:
+    import icalendar
+    import recurring_ical_events
+
+    agora = datetime.now().astimezone()
+    inicio_hoje = agora.replace(hour=0, minute=0, second=0, microsecond=0)
+    fim_amanha = inicio_hoje + timedelta(days=2)
+    calendario = icalendar.Calendar.from_ical(texto_ics)
+
+    vistos: set[tuple] = set()
+    dias: dict[str, list] = {"hoje": [], "amanha": []}
+    for ev in recurring_ical_events.of(calendario).between(inicio_hoje, fim_amanha):
+        titulo = str(ev.get("SUMMARY", "Sem título")).strip()
+        ini = ev.decoded("DTSTART")
+        fim = ev.decoded("DTEND") if ev.get("DTEND") else ini
+        dia_todo = not isinstance(ini, datetime)
+        if dia_todo:
+            ini = datetime.combine(ini, datetime.min.time()).astimezone()
+            fim = datetime.combine(fim, datetime.min.time()).astimezone()
+        else:
+            ini, fim = ini.astimezone(), fim.astimezone()
+        chave = (titulo, ini)
+        if chave in vistos:  # o app "Minha rotina" às vezes cria eventos repetidos
+            continue
+        vistos.add(chave)
+        dia = "hoje" if ini.date() == agora.date() else "amanha"
+        if dia == "hoje" and fim < agora and not dia_todo:
+            continue  # já passou
+        dias[dia].append({
+            "titulo": titulo,
+            "inicio": "" if dia_todo else ini.strftime("%H:%M"),
+            "fim": "" if dia_todo else fim.strftime("%H:%M"),
+            "dia_todo": dia_todo,
+            "agora": (not dia_todo) and ini <= agora <= fim,
+            "_ordem": ini,
+        })
+    for lista in dias.values():
+        lista.sort(key=lambda e: e.pop("_ordem"))
+    return dias
+
+
 @app.get("/api/agenda")
 async def agenda() -> dict:
-    # Notion entra aqui depois (precisa do token da integração).
-    return {"configurado": False}
+    cfg = _ler_conector("agenda.json") or {}
+    url = str(cfg.get("ics_url", "")).strip()
+    if not url.startswith("https://"):
+        return {"configurado": False}
+
+    em_cache = _do_cache("agenda", 5 * 60)
+    if em_cache:
+        return em_cache
+    try:
+        async with httpx.AsyncClient(timeout=20, follow_redirects=True) as cliente:
+            resp = await cliente.get(url)
+            resp.raise_for_status()
+    except httpx.HTTPStatusError as erro:
+        raise HTTPException(502, f"Google Agenda respondeu {erro.response.status_code}") from None
+    except httpx.RequestError:
+        raise HTTPException(502, "Sem conexão com o Google Agenda") from None
+    try:
+        dias = await asyncio.to_thread(_eventos_do_ics, resp.text)
+    except ImportError:
+        raise HTTPException(500, "Faltam as bibliotecas icalendar e recurring-ical-events (rode scripts/instalar-dependencias.bat)") from None
+    dados = {"configurado": True, **dias}
+    _cache["agenda"] = (time.time(), dados)
+    return dados
 
 
 @app.get("/api/status")
