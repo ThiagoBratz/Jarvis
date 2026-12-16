@@ -1,0 +1,6 @@
+{
+  "feeds": [
+    { "name": "G1", "url": "https://g1.globo.com/rss/g1/" },
+    { "name": "Tecnoblog", "url": "https://tecnoblog.net/feed/" }
+  ]
+}

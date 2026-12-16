@@ -16,7 +16,8 @@ OpenJarvis é dos seus autores.
 |---|---|
 | Motor de IA, agentes e ferramentas | Configuração para o meu PC e minha rotina |
 | Comando de briefing (`jarvis digest`) | Interface em tela cheia com orbe animado *(Etapa 2)* |
-| Conectores de dados | Cards com Notion, clima e notícias *(Etapa 2)* |
+| Conectores de dados | Persona em português (`Personas/jarvis-br.md`) e briefing com notícias do G1 e do Tecnoblog |
+| | Cards com Notion, clima e notícias *(Etapa 2)* |
 | | API em FastAPI para a Alexa *(Etapa 3)* |
 | | Skill "Alexa, pede pro Jarvis…" *(Etapa 3)* |
 
@@ -44,11 +45,28 @@ OpenJarvis é dos seus autores.
 - **`jarvis` não reconhecido após instalar:** o Windows Terminal não lia o PATH
   atualizado em abas novas. Resolvido fechando a janela inteira.
 
+## 🔍 Problemas que resolvi na personalização
+
+- **A persona em português não carregava:** o briefing continuava em inglês.
+  Lendo o código (`morning_digest.py`), descobri que o digest procura a persona
+  num caminho relativo à pasta do terminal ou em `~/.openjarvis/prompts/personas/`.
+  Resolvido copiando o arquivo para essa segunda pasta, que também sobrevive a
+  reinstalações do OpenJarvis.
+- **O briefing inventava dados de fontes desconectadas:** com saúde, agenda e
+  e-mail sem credenciais, o modelo pequeno preenchia o vazio. Resolvido ligando só
+  as seções com dados reais (`sections = ["world"]` e `[digest.world]`), o formato
+  que o `orchestrator.py` lê.
+
 ## 📁 Estrutura
 
 ```
 config/
   openjarvis.config.toml   # cópia versionada da minha configuração do OpenJarvis
+  news_rss.json            # feeds de notícias do briefing
+Personas/
+  jarvis-br.md             # persona do JARVIS em português (copiar para ~/.openjarvis/prompts/personas/)
+scripts/
+  testar-briefing.bat      # testa o conector de notícias e gera o briefing
 ```
 
 ## 📄 Licença

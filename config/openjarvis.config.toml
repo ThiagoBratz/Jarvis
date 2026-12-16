@@ -22,3 +22,7 @@ enabled = ["code_interpreter", "web_search", "file_read", "shell_exec"]
 persona = "jarvis-br"
 honorific = "Thiago"
 timezone = "America/Sao_Paulo"
+sections = ["world"]
+
+[digest.world]
+sources = ["news_rss"]
