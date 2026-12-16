@@ -22,6 +22,8 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from openjarvis.core.paths import get_config_dir
 
+from hub import eventos
+
 CONFIG_DIR = get_config_dir()
 STATIC_DIR = Path(__file__).parent / "static"
 OWM_ATUAL = "https://api.openweathermap.org/data/2.5/weather"
@@ -263,6 +265,13 @@ async def agenda() -> dict:
     dados = {"configurado": True, **dias}
     _cache["agenda"] = (time.time(), dados)
     return dados
+
+
+# --------------------------------------------------------------- recados
+# A tela pergunta aqui a cada 2 s se tem recado (ex.: "bom dia" vindo da Alexa).
+@app.get("/api/eventos")
+async def eventos_da_tela() -> dict:
+    return {"eventos": eventos.consumir()}
 
 
 @app.get("/api/status")

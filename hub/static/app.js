@@ -242,7 +242,9 @@ function desenharOrbe(t) {
     ctx.fill();
   }
   ctx.globalCompositeOperation = "source-over";
-  requestAnimationFrame(desenharOrbe);
+  verEventos();
+setInterval(verEventos, 2000);
+requestAnimationFrame(desenharOrbe);
 }
 
 // ------------------------------------------------------------------- fala
@@ -382,6 +384,19 @@ async function briefing(forcarNovo = false) {
   }
 }
 
+// ------------------------------------------------- recados (ex.: Alexa)
+// A cada 2 s a tela pergunta ao Hub se tem recado. "bom_dia" vem da Alexa
+// ("Alexa, pede pro Jarvis bom dia") e começa o briefing sem clicar.
+async function verEventos() {
+  try {
+    const { eventos } = await api("/api/eventos");
+    if (eventos.some((e) => e.tipo === "bom_dia") && orbe.estado !== "falando" && !ocupado) {
+      await Promise.all([carregarClima(), carregarAgenda()]);
+      briefing(false);
+    }
+  } catch { /* Hub fora do ar: tenta de novo no próximo ciclo */ }
+}
+
 // ----------------------------------------------------------------- início
 $("orbe").addEventListener("click", () => briefing(false));
 document.addEventListener("keydown", (ev) => {
@@ -402,4 +417,6 @@ carregarAgenda();
 setInterval(carregarClima, 15 * 60 * 1000);
 setInterval(carregarNoticias, 10 * 60 * 1000);
 setInterval(carregarAgenda, 5 * 60 * 1000);
+verEventos();
+setInterval(verEventos, 2000);
 requestAnimationFrame(desenharOrbe);

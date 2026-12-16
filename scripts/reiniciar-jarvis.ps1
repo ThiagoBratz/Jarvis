@@ -9,5 +9,7 @@ foreach ($p in @($hub) + @($tela)) {
 Get-CimInstance Win32_Process -Filter "Name='cmd.exe'" |
   Where-Object { $_.CommandLine -like '*iniciar-jarvis.bat*' } |
   ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+# O tunel (ngrok) e ligado pelo Hub; fecha junto para nao ficar duplicado
+Get-Process -Name ngrok -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 Start-Sleep -Seconds 2
 Start-Process -FilePath (Join-Path $PSScriptRoot 'iniciar-jarvis.bat') -WorkingDirectory (Split-Path $PSScriptRoot)

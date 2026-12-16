@@ -22,7 +22,7 @@ try:
     chamar("/api/status")
 except Exception:
     py = sys.executable
-    hub_proc = subprocess.Popen([py, "-m", "hub", "--sem-navegador"], cwd=REPO,
+    hub_proc = subprocess.Popen([py, "-m", "hub", "--sem-navegador", "--sem-tunel"], cwd=REPO,
                                 stdout=open(PASTA / "hub-teste.log", "w"), stderr=subprocess.STDOUT)
     for _ in range(40):
         time.sleep(0.5)

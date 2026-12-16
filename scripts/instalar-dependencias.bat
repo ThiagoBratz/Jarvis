@@ -9,9 +9,9 @@ if not defined UV if exist "%USERPROFILE%\.local\bin\uv.exe" set UV=%USERPROFILE
 if not defined UV if exist "%LOCALAPPDATA%\OpenJarvis\bin\uv.exe" set UV=%LOCALAPPDATA%\OpenJarvis\bin\uv.exe
 echo uv: %UV% > "%LOG%"
 if defined UV (
-  "%UV%" pip install --python "%PY%" icalendar recurring-ical-events >> "%LOG%" 2>&1
+  "%UV%" pip install --python "%PY%" icalendar recurring-ical-events cryptography certifi >> "%LOG%" 2>&1
 ) else (
-  "%PY%" -m pip install icalendar recurring-ical-events >> "%LOG%" 2>&1
+  "%PY%" -m pip install icalendar recurring-ical-events cryptography certifi >> "%LOG%" 2>&1
 )
-"%PY%" -c "import icalendar, recurring_ical_events; print('OK: bibliotecas da agenda instaladas')" >> "%LOG%" 2>&1
+"%PY%" -c "import icalendar, recurring_ical_events, cryptography.x509.verification, certifi; print('OK: bibliotecas da agenda e da Alexa instaladas')" >> "%LOG%" 2>&1
 type "%LOG%"

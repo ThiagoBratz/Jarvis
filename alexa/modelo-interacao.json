@@ -1,0 +1,307 @@
+{
+  "interactionModel": {
+    "languageModel": {
+      "invocationName": "jarvis",
+      "intents": [
+        {
+          "name": "AgendaIntent",
+          "samples": [
+            "o que eu tenho {dia}",
+            "o que tenho {dia}",
+            "o que eu tenho pra fazer {dia}",
+            "o que tem na minha agenda {dia}",
+            "minha agenda de {dia}",
+            "minha agenda {dia}",
+            "minha agenda",
+            "a agenda",
+            "a agenda de {dia}",
+            "qual a minha agenda {dia}",
+            "qual é a minha agenda",
+            "meus compromissos",
+            "meus compromissos de {dia}",
+            "quais são meus compromissos {dia}",
+            "tenho algum compromisso {dia}",
+            "qual o próximo compromisso",
+            "o que vem agora",
+            "o que eu faço agora"
+          ],
+          "slots": [
+            {
+              "name": "dia",
+              "type": "DIA"
+            }
+          ]
+        },
+        {
+          "name": "ClimaIntent",
+          "samples": [
+            "como está o tempo",
+            "como tá o tempo",
+            "como está o clima",
+            "como tá o clima",
+            "o clima",
+            "o tempo",
+            "a previsão do tempo",
+            "previsão do tempo",
+            "vai chover",
+            "vai chover hoje",
+            "qual a temperatura",
+            "qual é a temperatura",
+            "tá frio",
+            "tá calor",
+            "está frio lá fora",
+            "preciso de guarda-chuva",
+            "levo guarda-chuva"
+          ],
+          "slots": []
+        },
+        {
+          "name": "ResumoIntent",
+          "samples": [
+            "resumo do dia",
+            "o resumo do dia",
+            "me dá o resumo do dia",
+            "meu briefing",
+            "o briefing",
+            "me dá o briefing",
+            "as notícias",
+            "quais são as notícias",
+            "quais as notícias",
+            "me conta as novidades",
+            "as novidades",
+            "o que está acontecendo",
+            "o que tá rolando"
+          ],
+          "slots": []
+        },
+        {
+          "name": "BomDiaIntent",
+          "samples": [
+            "bom dia",
+            "boa tarde",
+            "boa noite",
+            "acorda",
+            "liga a tela",
+            "liga o monitor",
+            "aparece no monitor",
+            "abre a tela",
+            "modo jarvis"
+          ],
+          "slots": []
+        },
+        {
+          "name": "PerguntaIntent",
+          "samples": [
+            "me diz {pergunta}",
+            "me fala {pergunta}",
+            "me explica {pergunta}",
+            "me responde {pergunta}",
+            "me conta {pergunta}",
+            "quero saber {pergunta}",
+            "eu quero saber {pergunta}",
+            "uma pergunta {pergunta}",
+            "tenho uma pergunta {pergunta}",
+            "pergunta {pergunta}",
+            "pesquisa {pergunta}",
+            "responde {pergunta}",
+            "explica {pergunta}",
+            "você sabe {pergunta}",
+            "sabe me dizer {pergunta}"
+          ],
+          "slots": [
+            {
+              "name": "pergunta",
+              "type": "AMAZON.SearchQuery"
+            }
+          ]
+        },
+        {
+          "name": "RespostaPendenteIntent",
+          "samples": [
+            "e aí",
+            "e aí jarvis",
+            "já pensou",
+            "e a resposta",
+            "qual foi a resposta",
+            "terminou",
+            "já terminou",
+            "pode falar"
+          ],
+          "slots": []
+        },
+        {
+          "name": "AMAZON.YesIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.NoIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.HelpIntent",
+          "samples": [
+            "o que você sabe fazer",
+            "o que você faz"
+          ]
+        },
+        {
+          "name": "AMAZON.StopIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.CancelIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.NavigateHomeIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.FallbackIntent",
+          "samples": []
+        },
+        {
+          "name": "PerguntaQuemIntent",
+          "slots": [
+            {
+              "name": "pergunta",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "quem {pergunta}"
+          ]
+        },
+        {
+          "name": "PerguntaOQueIntent",
+          "slots": [
+            {
+              "name": "pergunta",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "o que {pergunta}",
+            "o que é {pergunta}",
+            "o que são {pergunta}"
+          ]
+        },
+        {
+          "name": "PerguntaQualIntent",
+          "slots": [
+            {
+              "name": "pergunta",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "qual {pergunta}",
+            "qual é {pergunta}",
+            "quais {pergunta}",
+            "quais são {pergunta}"
+          ]
+        },
+        {
+          "name": "PerguntaQuandoIntent",
+          "slots": [
+            {
+              "name": "pergunta",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "quando {pergunta}"
+          ]
+        },
+        {
+          "name": "PerguntaOndeIntent",
+          "slots": [
+            {
+              "name": "pergunta",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "onde {pergunta}",
+            "onde fica {pergunta}"
+          ]
+        },
+        {
+          "name": "PerguntaComoIntent",
+          "slots": [
+            {
+              "name": "pergunta",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "como {pergunta}",
+            "como é que {pergunta}"
+          ]
+        },
+        {
+          "name": "PerguntaPorQueIntent",
+          "slots": [
+            {
+              "name": "pergunta",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "por que {pergunta}",
+            "porque {pergunta}"
+          ]
+        },
+        {
+          "name": "PerguntaQuantoIntent",
+          "slots": [
+            {
+              "name": "pergunta",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "quanto {pergunta}",
+            "quantos {pergunta}",
+            "quantas {pergunta}"
+          ]
+        }
+      ],
+      "types": [
+        {
+          "name": "DIA",
+          "values": [
+            {
+              "name": {
+                "value": "hoje",
+                "synonyms": [
+                  "agora",
+                  "pra hoje",
+                  "hoje à tarde",
+                  "hoje à noite",
+                  "de hoje"
+                ]
+              }
+            },
+            {
+              "name": {
+                "value": "amanhã",
+                "synonyms": [
+                  "amanha",
+                  "pra amanhã",
+                  "amanhã de manhã",
+                  "de amanhã"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "modelConfiguration": {
+        "fallbackIntentSensitivity": {
+          "level": "LOW"
+        }
+      }
+    }
+  }
+}

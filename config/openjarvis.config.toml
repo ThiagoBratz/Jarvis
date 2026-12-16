@@ -16,7 +16,9 @@ default_model = "qwen3.5:2b"
 default_agent = "simple"
 
 [tools]
-enabled = ["code_interpreter", "web_search", "file_read", "shell_exec"]
+# Etapa 3 (Alexa): tirei shell_exec e code_interpreter (rodam comandos/código no PC)
+# e file_read (leria os segredos em connectors/). Só a busca na web fica ligada.
+enabled = ["web_search"]
 
 [digest]
 persona = "jarvis-br"
