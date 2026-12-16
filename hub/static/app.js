@@ -46,9 +46,12 @@ function atualizarRelogio() {
 // ------------------------------------------------------------------ cards
 const icone = (cod, tam = "2x") => `https://openweathermap.org/img/wn/${cod}@${tam}.png`;
 
+let climaAtual = null;
+
 async function carregarClima() {
   try {
     const c = await api("/api/clima");
+    climaAtual = c.configurado ? c : null;
     if (!c.configurado) {
       return mostrarCard("card-clima", el("p", { class: "vazio" },
         "Coloque a chave do OpenWeatherMap em .openjarvis\\connectors\\weather.json"));
@@ -113,14 +116,28 @@ async function carregarAgenda() {
   }
 }
 
+// Frase do clima, montada aqui (sem IA): o modelo pequeno erra números e datas
+function fraseClima() {
+  const c = climaAtual;
+  if (!c) return "";
+  const temps = c.previsao.map((p) => p.temperatura);
+  const chuva = Math.max(0, ...c.previsao.map((p) => p.chuva));
+  let frase = `Agora faz ${c.temperatura} graus em ${c.cidade}, com ${c.descricao}.`;
+  if (temps.length) frase += ` Nas próximas horas, entre ${Math.min(...temps)} e ${Math.max(...temps)} graus.`;
+  if (chuva >= 30) frase += ` Tem ${chuva}% de chance de chuva, melhor levar guarda-chuva.`;
+  return frase;
+}
+
 // Frase da agenda, montada aqui (sem IA), para o JARVIS nunca inventar compromisso
 function fraseAgenda() {
   if (!agendaAtual) return "";
   const nomes = (lista) => lista.map((e) => (e.dia_todo ? e.titulo : `${e.titulo} às ${e.inicio.replace(":00", "h").replace(":", "h")}`));
   const juntar = (itens) => itens.length > 1 ? `${itens.slice(0, -1).join(", ")} e ${itens.at(-1)}` : itens[0];
+  const agora = agendaAtual.hoje.find((e) => e.agora);
+  const prefixo = agora ? `Agora é hora de ${agora.titulo}, até as ${agora.fim.replace(":00", "h").replace(":", "h")}. ` : "";
   const hoje = agendaAtual.hoje.filter((e) => !e.agora);
-  if (hoje.length) return `Na agenda de hoje ainda tem ${juntar(nomes(hoje.slice(0, 4)))}.`;
-  if (agendaAtual.amanha.length) return `Hoje a agenda está livre. Amanhã tem ${juntar(nomes(agendaAtual.amanha.slice(0, 3)))}.`;
+  if (hoje.length) return `${prefixo}Depois, na agenda de hoje ainda tem ${juntar(nomes(hoje.slice(0, 4)))}.`.replace(/^Depois, n/, "N");
+  if (agendaAtual.amanha.length) return `${prefixo}${agora ? "Depois disso, hoje" : "Hoje"} a agenda está livre. Amanhã tem ${juntar(nomes(agendaAtual.amanha.slice(0, 3)))}.`;
   return "Sua agenda está livre hoje e amanhã.";
 }
 
@@ -229,8 +246,21 @@ function desenharOrbe(t) {
 }
 
 // ------------------------------------------------------------------- fala
+function fahrenheitParaCelsius(texto) {
+  return texto.replace(/(-?\d+(?:[.,]\d+)?)\s*(?:°|º)?\s*(?:F\b|graus\s+Fahrenheit)/gi, (_, n) =>
+    `${Math.round((parseFloat(n.replace(",", ".")) - 32) / 1.8)} graus`);
+}
+
 function limparTexto(texto) {
-  return texto
+  // O modelo às vezes repete o texto inteiro: fica só a primeira vez de cada parágrafo
+  const vistos = new Set();
+  texto = texto.split(/\n\s*\n/).filter((p) => {
+    const chave = p.trim();
+    if (!chave || vistos.has(chave)) return false;
+    vistos.add(chave);
+    return true;
+  }).join("\n\n");
+  return fahrenheitParaCelsius(texto)
     .replace(/^#{1,6}\s+/gm, "")
     .replace(/^\s*[-*•]\s+/gm, "")
     .replace(/\*{1,2}([^*]+)\*{1,2}/g, "$1")
@@ -304,10 +334,19 @@ function falarComAudio(lista) {
 }
 
 async function falar(briefing) {
-  const lista = frases(limparTexto(briefing.texto));
-  const agenda = fraseAgenda();
-  // A frase da agenda entra logo depois da saudação (só na voz do navegador)
-  if (agenda && !briefing.audio) lista.splice(1, 0, agenda);
+  // O clima vem dos dados reais: frases da IA sobre tempo ou temperatura são descartadas
+  const sobreClima = /\b(graus|temperatura|frio|calor|chuva|nublado|ensolarado|clima)\b/i;
+  let lista = frases(limparTexto(briefing.texto));
+  if (climaAtual) lista = lista.filter((f) => !sobreClima.test(f));
+  // A saudação já é falada pela tela: tira um "Thiago, boa tarde." repetido da IA
+  const soSaudacao = /^[\s,]*(thiago[\s,]*)?(ol[áa]|oi|bom dia|boa tarde|boas tardes|boa noite)[\s,!.]*(thiago)?[\s,!.]*$/i;
+  lista = lista.filter((f) => !soSaudacao.test(f));
+  // Abertura com dados reais (sem IA); a IA fica só com o resumo das notícias.
+  // Só na voz do navegador: um áudio pronto do OpenJarvis não pode ser alterado.
+  if (!briefing.audio) {
+    const abertura = [`${saudacao()}, ${NOME}.`, fraseClima(), fraseAgenda()].filter(Boolean);
+    lista.unshift(...abertura.flatMap(frases));
+  }
   orbe.estado = "falando";
   setEstado("Falando · Esc para parar");
   if (briefing.audio) await falarComAudio(lista);

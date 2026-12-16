@@ -3,7 +3,7 @@
 Meu assistente pessoal inspirado no JARVIS do Homem de Ferro: um briefing do dia
 falado, com um orbe animado no monitor e integração com a Alexa.
 
-> 🚧 Em desenvolvimento. Acompanhe o progresso no [roadmap](#-roadmap).
+> 🚧 Em desenvolvimento: etapas 1 e 2 concluídas. Acompanhe o progresso no [roadmap](#-roadmap).
 
 ## 🧱 Construído sobre o OpenJarvis
 
@@ -51,7 +51,7 @@ O Hub escuta só em `127.0.0.1`, então nada fica exposto na rede.
 ## 🗺️ Roadmap
 
 - [x] **Etapa 1: Instalar.** OpenJarvis rodando no Windows com modelo local
-- [ ] **Etapa 2: Aparência.** Tela cheia com orbe, cards e voz em português
+- [x] **Etapa 2: Aparência.** Tela cheia com orbe, cards de clima, agenda e notícias, e briefing falado em português
 - [ ] **Etapa 3: Alexa.** API em FastAPI + túnel + skill no Echo Spot
 - [ ] **Etapa 4: Publicar.** Vídeo de demonstração e documentação final
 
@@ -59,6 +59,7 @@ O Hub escuta só em `127.0.0.1`, então nada fica exposto na rede.
 
 - Windows 11, GTX 1050 Ti (4 GB), 12 GB de RAM
 - IA local com [Ollama](https://ollama.com) (modelo `qwen3.5:2b`)
+- Voz: síntese pt-BR do Microsoft Edge (gratuita, sem instalar nada)
 - Orçamento: R$ 0, só ferramentas gratuitas
 
 ## 🔧 Problemas que resolvi na instalação
@@ -79,6 +80,10 @@ O Hub escuta só em `127.0.0.1`, então nada fica exposto na rede.
   num caminho relativo à pasta do terminal ou em `~/.openjarvis/prompts/personas/`.
   Resolvido copiando o arquivo para essa segunda pasta, que também sobrevive a
   reinstalações do OpenJarvis.
+- **O modelo errava números e datas:** o `qwen3.5:2b` dizia que fazia frio com 30 °C,
+  falava em Fahrenheit e trocava o dia da semana. Resolvido separando as tarefas: a
+  saudação, o clima e a agenda são montados pela tela a partir dos dados reais (sem IA),
+  e a IA fica só com o resumo das notícias. A tela também remove parágrafos repetidos.
 - **O G1 não aparecia no briefing:** o site manda a cadeia de certificados
   incompleta e o Python recusa a conexão (`CERTIFICATE_VERIFY_FAILED`); o conector
   do OpenJarvis pula o feed sem avisar. Descobri com um script de diagnóstico e
@@ -105,6 +110,7 @@ scripts/
   instalar-dependencias.bat # bibliotecas extras do Hub (agenda)
   reiniciar-jarvis.bat     # fecha e liga de novo o Hub e a tela
   testar-briefing.bat      # testa o conector de notícias e gera o briefing
+  testar-tudo.bat          # 21 testes: Hub, clima, agenda, notícias, briefing e segredos fora do Git
 ```
 
 ## 📄 Licença
