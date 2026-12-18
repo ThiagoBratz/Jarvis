@@ -9,9 +9,9 @@ if not defined UV if exist "%USERPROFILE%\.local\bin\uv.exe" set UV=%USERPROFILE
 if not defined UV if exist "%LOCALAPPDATA%\OpenJarvis\bin\uv.exe" set UV=%LOCALAPPDATA%\OpenJarvis\bin\uv.exe
 echo uv: %UV% > "%LOG%"
 if defined UV (
-  "%UV%" pip install --python "%PY%" icalendar recurring-ical-events cryptography certifi faster-whisper >> "%LOG%" 2>&1
+  "%UV%" pip install --python "%PY%" icalendar recurring-ical-events cryptography certifi faster-whisper pystray pillow winrt-runtime winrt-Windows.Foundation winrt-Windows.Foundation.Collections winrt-Windows.Media.Control winrt-Windows.Storage.Streams >> "%LOG%" 2>&1
 ) else (
-  "%PY%" -m pip install icalendar recurring-ical-events cryptography certifi faster-whisper >> "%LOG%" 2>&1
+  "%PY%" -m pip install icalendar recurring-ical-events cryptography certifi faster-whisper pystray pillow winrt-runtime winrt-Windows.Foundation winrt-Windows.Foundation.Collections winrt-Windows.Media.Control winrt-Windows.Storage.Streams >> "%LOG%" 2>&1
 )
 "%PY%" -c "import icalendar, recurring_ical_events, cryptography.x509.verification, certifi; print('OK: bibliotecas da agenda e da Alexa instaladas')" >> "%LOG%" 2>&1
 echo Baixando o modelo de voz (Whisper small, ~250 MB, so na primeira vez)...

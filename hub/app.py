@@ -26,7 +26,7 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from openjarvis.core.paths import get_config_dir
 
-from hub import comandos, correio, eventos, frases, ia, voz
+from hub import agenda_texto, comandos, comandos_pc, correio, eventos, frases, google_agenda, ia, musica, notion_tarefas, voz
 
 log = logging.getLogger("uvicorn.error")
 
@@ -393,12 +393,24 @@ from hub.agenda_ics import DIAS_DA_AGENDA, eventos_do_ics as _eventos_do_ics  # 
 async def agenda() -> dict:
     cfg = _ler_conector("agenda.json") or {}
     url = str(cfg.get("ics_url", "")).strip()
-    if not url.startswith("https://"):
+    google = google_agenda.configurado()
+    if not url.startswith("https://") and not google:
         return {"configurado": False}
 
-    em_cache = _do_cache("agenda", 5 * 60)
+    em_cache = _do_cache("agenda", 60 if google else 5 * 60)
     if em_cache:
         return em_cache
+    # Com o Google autorizado, lê pela API: atualiza na hora e traz o id de cada
+    # evento (para apagar). Se a API falhar, cai no link iCal de sempre.
+    if google:
+        try:
+            dados = {"configurado": True, **await asyncio.to_thread(google_agenda.ler_agenda)}
+            _cache["agenda"] = (time.time(), dados)
+            return dados
+        except Exception as erro:  # noqa: BLE001
+            log.warning("Google Agenda pela API falhou (%s); usando o iCal", erro)
+            if not url.startswith("https://"):
+                raise HTTPException(502, str(erro)) from None
     try:
         async with httpx.AsyncClient(timeout=20, follow_redirects=True) as cliente:
             resp = await cliente.get(url)
@@ -411,9 +423,139 @@ async def agenda() -> dict:
         dias = await asyncio.to_thread(_eventos_do_ics, resp.text)
     except ImportError:
         raise HTTPException(500, "Faltam as bibliotecas icalendar e recurring-ical-events (rode scripts/instalar-dependencias.bat)") from None
-    dados = {"configurado": True, **dias}
+    dados = {"configurado": True, **dias, "escrita": False}
     _cache["agenda"] = (time.time(), dados)
     return dados
+
+
+# Criar e apagar eventos (precisa do Google autorizado: scripts/configurar-google-agenda.bat)
+def _exigir_google() -> None:
+    if not google_agenda.configurado():
+        raise HTTPException(409, "Para criar e apagar eventos, rode scripts\\configurar-google-agenda.bat")
+
+
+@app.post("/api/agenda/evento")
+async def criar_evento(pedido: dict) -> dict:
+    _exigir_google()
+    try:
+        ev = await asyncio.to_thread(google_agenda.criar_evento, str(pedido.get("titulo", "")), str(pedido.get("data", "")),
+                                     str(pedido.get("inicio", "") or ""), str(pedido.get("fim", "") or ""))
+    except ValueError as erro:
+        raise HTTPException(400, str(erro)) from None
+    except google_agenda.NaoConfigurado as erro:
+        raise HTTPException(409, str(erro)) from None
+    except Exception as erro:  # noqa: BLE001
+        raise HTTPException(502, str(erro)) from None
+    _cache.pop("agenda", None)
+    return {"ok": True, "evento": ev, "fala": frases_agenda_criado(ev)}
+
+
+@app.delete("/api/agenda/evento/{id_evento}")
+async def apagar_evento(id_evento: str) -> dict:
+    _exigir_google()
+    try:
+        await asyncio.to_thread(google_agenda.remover_evento, id_evento)
+    except ValueError as erro:
+        raise HTTPException(400, str(erro)) from None
+    except google_agenda.NaoConfigurado as erro:
+        raise HTTPException(409, str(erro)) from None
+    except Exception as erro:  # noqa: BLE001
+        raise HTTPException(502, str(erro)) from None
+    _cache.pop("agenda", None)
+    return {"ok": True}
+
+
+def _dia_falado(iso: str) -> str:
+    d = datetime.fromisoformat(iso).date()
+    hoje = datetime.now().date()
+    if d == hoje:
+        return "hoje"
+    if d == hoje + timedelta(days=1):
+        return "amanhã"
+    nomes = ["segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo"]
+    return f"{nomes[d.weekday()]}, dia {d.day}"
+
+
+def _hora_falada(hhmm: str) -> str:
+    h, m = hhmm.split(":")
+    return f"{int(h)}h" if m == "00" else f"{int(h)}h{m}"
+
+
+def frases_agenda_criado(ev: dict) -> str:
+    quando = _dia_falado(ev["data"])
+    if ev.get("inicio"):
+        return f"Pronto, marquei {ev['titulo']} {quando}, às {_hora_falada(ev['inicio'])}."
+    return f"Pronto, coloquei {ev['titulo']} na agenda {quando}."
+
+
+# --------------------------------------------------------------- notion
+# Lista de tarefas do Notion (hub/notion_tarefas.py). Token em
+# ~/.openjarvis/connectors/notion.json, nunca no repositório.
+@app.get("/api/notion")
+async def tarefas_notion() -> dict:
+    if not notion_tarefas.configurado():
+        return {"configurado": False}
+    dados = _do_cache("notion", 60)
+    if dados is None:
+        try:
+            dados = await asyncio.to_thread(notion_tarefas.listar)
+        except Exception as erro:  # noqa: BLE001
+            raise HTTPException(502, f"Notion: {erro}") from None
+        _cache["notion"] = (time.time(), dados)
+    return dados
+
+
+@app.post("/api/notion/{id_tarefa}/avancar")
+async def avancar_tarefa(id_tarefa: str, pedido: dict | None = None) -> dict:
+    try:
+        r = await asyncio.to_thread(notion_tarefas.mudar_status, id_tarefa, (pedido or {}).get("status"))
+    except notion_tarefas.NaoConfigurado as erro:
+        raise HTTPException(409, str(erro)) from None
+    except ValueError as erro:
+        raise HTTPException(400, str(erro)) from None
+    except Exception as erro:  # noqa: BLE001
+        raise HTTPException(502, f"Notion: {erro}") from None
+    _cache.pop("notion", None)
+    return r
+
+
+@app.post("/api/notion/tarefa")
+async def nova_tarefa(pedido: dict) -> dict:
+    try:
+        r = await asyncio.to_thread(notion_tarefas.criar, str(pedido.get("titulo", "")))
+    except notion_tarefas.NaoConfigurado as erro:
+        raise HTTPException(409, str(erro)) from None
+    except ValueError as erro:
+        raise HTTPException(400, str(erro)) from None
+    except Exception as erro:  # noqa: BLE001
+        raise HTTPException(502, f"Notion: {erro}") from None
+    _cache.pop("notion", None)
+    return r
+
+
+# --------------------------------------------------------------- música
+# Spotify do PC (hub/musica.py): teclas de mídia + controle de mídia do Windows;
+# com a API do Spotify configurada, "toca X" já toca X.
+@app.get("/api/musica")
+async def musica_agora() -> dict:
+    try:
+        return {**await musica.tocando_agora(), "api": musica.api_configurada()}
+    except Exception as erro:  # noqa: BLE001
+        log.warning("Spotify: tocando agora falhou", exc_info=True)
+        return {"disponivel": False, "erro": f"{type(erro).__name__}: {erro}"}
+
+
+@app.post("/api/musica")
+async def musica_comando(pedido: dict) -> dict:
+    acao = str(pedido.get("acao", "tocar"))
+    try:
+        if acao == "tocar":
+            return await musica.tocar(str(pedido.get("termo", ""))[:120])
+        if acao in ("pausa", "play_pausa", "proxima", "anterior"):
+            return await musica.controlar(acao)
+    except Exception as erro:  # noqa: BLE001
+        raise HTTPException(502, f"Spotify: {erro}") from None
+    raise HTTPException(400, "ação de música desconhecida")
 
 
 # --------------------------------------------------------------- e-mail
@@ -454,6 +596,9 @@ _trava_comando = asyncio.Lock()
 @app.post("/api/comando")
 async def comando(pedido: dict) -> dict:
     texto = str(pedido.get("texto", "")).strip()[:300]
+    pc = comandos_pc.classificar(texto)
+    if pc:
+        return await _comando_pc(texto, pc)
     acao = comandos.classificar(texto)
     resposta = {"acao": acao, "texto": texto, "dia": comandos.dia_pedido(texto)}
     # Hora e data vêm do relógio do PC, nunca da IA
@@ -476,6 +621,55 @@ async def comando(pedido: dict) -> dict:
                 resposta["resposta"] = await asyncio.wait_for(asyncio.to_thread(ia.responder_pergunta, texto), 90)
             except Exception as erro:  # noqa: BLE001
                 raise HTTPException(500, f"Deu erro na IA (o Ollama está ligado?): {type(erro).__name__}") from None
+    return resposta
+
+
+async def _comando_pc(texto: str, pc: dict) -> dict:
+    """Música, agenda (criar/apagar) e tarefas do Notion."""
+    acao = pc["acao"]
+    resposta = {"acao": acao, "texto": texto}
+    if acao == "musica":
+        controle = pc["controle"]
+        if controle == "info":
+            agora = await musica.tocando_agora()
+            if agora.get("titulo"):
+                resposta["fala"] = f"Tá tocando {agora['titulo']}" + (f", de {agora['artista']}." if agora.get("artista") else ".")
+            else:
+                resposta["fala"] = "Não tem nada tocando agora."
+            resposta["musica"] = agora
+            return resposta
+        r = await musica_comando({"acao": controle, "termo": pc.get("termo", "")})
+        resposta.update(controle=controle, fala=r.get("fala", ""), ok=r.get("ok", True))
+        return resposta
+    if acao == "tarefas":
+        resposta["notion"] = await tarefas_notion()
+        return resposta
+    if acao == "tarefa_criar":
+        r = await nova_tarefa({"titulo": pc["titulo"]})
+        resposta.update(tarefa=r, fala=f"Anotei a tarefa {r['titulo']} no Notion.")
+        return resposta
+    pedido: agenda_texto.Pedido = pc["pedido"]
+    resposta["pedido"] = pedido.para_dict()
+    resposta["escrita"] = google_agenda.configurado()
+    if not resposta["escrita"]:
+        resposta["fala"] = "Pra mexer na agenda eu preciso da autorização do Google. Roda o configurar-google-agenda."
+        return resposta
+    if acao == "agenda_criar":
+        r = await criar_evento(resposta["pedido"])
+        resposta.update(evento=r["evento"], fala=r["fala"])
+        return resposta
+    # remover: procura os eventos parecidos; a TELA pede confirmação antes de apagar
+    _cache.pop("agenda", None)
+    dados = await agenda()
+    candidatos = agenda_texto.procurar_evento(pedido, dados)
+    resposta["candidatos"] = candidatos[:4]
+    if not candidatos:
+        onde = f" {_dia_falado(pedido.dia.isoformat())}" if pedido.dia else " nas próximas duas semanas"
+        resposta["fala"] = f"Não achei {pedido.titulo or 'esse evento'} na agenda{onde}."
+    else:
+        ev = candidatos[0]
+        hora = f" às {_hora_falada(ev['inicio'])}" if ev.get("inicio") else ""
+        resposta["fala"] = f"Quer que eu apague {ev['titulo']} {_dia_falado(ev['data'])}{hora}? Aperta Enter pra confirmar."
     return resposta
 
 
@@ -503,6 +697,13 @@ async def ouvir(request: Request) -> dict:
 @app.get("/api/eventos")
 async def eventos_da_tela() -> dict:
     return {"eventos": eventos.consumir()}
+
+
+# Ícone da bandeja ("Briefing agora") e atalhos: pede o briefing para a tela
+@app.post("/api/tela/briefing")
+async def pedir_briefing() -> dict:
+    eventos.publicar("bom_dia")
+    return {"ok": True, "tela_aberta": eventos.tela_aberta()}
 
 
 @app.get("/api/status")

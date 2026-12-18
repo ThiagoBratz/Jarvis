@@ -37,12 +37,15 @@ function atualizarRelogio() {
 }
 
 // ---------------------------------------------------------- dados + cards
-const dados = { clima: null, agenda: null, noticias: [], email: null };
+const dados = { clima: null, agenda: null, noticias: [], email: null, notion: null, musica: null };
+// De manhã, depois do briefing, o JARVIS solta uma música no Spotify (como no vídeo de referência)
+const MUSICA_DEPOIS_DO_BRIEFING = { ligado: true, ate_as: 12 };
 
 async function carregarClima() {
   try {
     const c = await api("/api/clima");
     dados.clima = c.configurado ? c : null;
+    if (dados.clima) setTimeout(() => Cenas.preCarregarMapa(dados.clima), 1500);
     if (!c.configurado) {
       return mostrarCard("card-clima", el("p", { class: "vazio" }, "Coloque a chave do OpenWeatherMap em .openjarvis\\connectors\\weather.json"));
     }
@@ -67,8 +70,10 @@ async function carregarAgenda() {
       return mostrarCard("card-agenda", el("p", { class: "vazio" }, "Cole o endereço secreto iCal do Google Agenda em .openjarvis\\connectors\\agenda.json"));
     }
     dados.agenda = a;
+    $("agenda-novo").hidden = !a.escrita;
     const item = (e) => el("li", { class: e.agora ? "agora" : "" }, e.titulo,
-      el("small", {}, e.agora ? `Agora · ${e.inicio}–${e.fim}` : e.dia_todo ? "Dia todo" : `${e.inicio}–${e.fim}`));
+      el("small", {}, e.agora ? `Agora · ${e.inicio}–${e.fim}` : e.dia_todo ? "Dia todo" : `${e.inicio}–${e.fim}`),
+      a.escrita && e.id ? el("button", { class: "apagar", title: "Apagar evento", "data-id": e.id }, "×") : null);
     const partes = [];
     partes.push(a.hoje.length ? el("ul", { class: "lista" }, a.hoje.slice(0, 4).map(item)) : el("p", { class: "vazio" }, "Nada mais para hoje."));
     if (a.amanha.length && a.hoje.length < 4) {
@@ -120,6 +125,167 @@ async function carregarEmail() {
   }
 }
 
+// ---------------------------------------------------- Notion (tarefas)
+const COR_STATUS = { Fazendo: "fazendo", Fazer: "fazer" };
+async function carregarNotion() {
+  try {
+    const d = await api("/api/notion");
+    if (!d.configurado) {
+      dados.notion = null;
+      $("notion-novo").hidden = true;
+      return mostrarCard("card-notion", el("p", { class: "vazio" }, "Rode scripts\\configurar-notion.bat e cole o token da integração."));
+    }
+    dados.notion = d;
+    $("notion-novo").hidden = false;
+    const lista = d.tarefas.slice(0, 4);
+    mostrarCard("card-notion",
+      el("div", { class: "notion-topo" },
+        el("span", { class: "pilula fazendo" }, el("b", {}, d.contagem.fazendo), "fazendo"),
+        el("span", { class: "pilula fazer" }, el("b", {}, d.contagem.fazer), "a fazer"),
+        el("span", { class: "pilula feito" }, el("b", {}, d.contagem.feito), "feitas")),
+      lista.length ? el("ul", { class: "tarefas" }, lista.map((t) =>
+        el("li", { class: COR_STATUS[t.status.trim()] || "", "data-id": t.id, title: "Clique para avançar: Fazer → Fazendo → Feito" },
+          el("i", { class: "marca" }), el("span", {}, t.titulo))))
+        : el("p", { class: "vazio" }, "Nenhuma tarefa aberta. Lista zerada!"),
+      d.tarefas.length > lista.length ? el("small", { class: "mais" }, `+ ${d.tarefas.length - lista.length} na lista`) : null);
+  } catch (erro) {
+    dados.notion = null;
+    mostrarCard("card-notion", el("p", { class: "vazio" }, erro.message));
+  }
+}
+
+async function avancarTarefa(li) {
+  if (li.classList.contains("mudando")) return;
+  li.classList.add("mudando");
+  try {
+    const r = await api(`/api/notion/${li.dataset.id}/avancar`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    li.className = `${COR_STATUS[r.status.trim()] || (r.status.startsWith("Feito") ? "feito" : "")} mudando`;
+    avisar(r.status.startsWith("Feito") ? `Feito: ${li.textContent} 🙌` : `${li.textContent} → ${r.status}`);
+    setTimeout(carregarNotion, r.status.startsWith("Feito") ? 900 : 300);
+  } catch (erro) {
+    li.classList.remove("mudando");
+    avisar(erro.message, { erro: true });
+  }
+}
+
+// ------------------------------------------------------- música (Spotify)
+const fmtTempo = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+let musicaAtual = null;
+async function carregarMusica() {
+  let m;
+  try { m = await api("/api/musica"); } catch { return; }
+  const chave = JSON.stringify([m.titulo, m.artista, m.tocando, Boolean(m.capa), m.disponivel, m.aberto]);
+  dados.musica = m;
+  if (chave === musicaAtual) return atualizarProgresso(m);
+  musicaAtual = chave;
+  const controles = el("div", { class: "musica-controles" },
+    el("button", { "data-musica": "anterior", title: "Anterior" }, el("svg", {}, )),
+    el("button", { "data-musica": m.tocando ? "pausa" : "tocar", class: "principal", title: m.tocando ? "Pausar" : "Tocar" }),
+    el("button", { "data-musica": "proxima", title: "Próxima" }));
+  controles.children[0].innerHTML = '<svg viewBox="0 0 24 24"><path d="M6 5v14M19 5l-10 7 10 7z"/></svg>';
+  controles.children[1].innerHTML = m.tocando ? '<svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z"/></svg>';
+  controles.children[2].innerHTML = '<svg viewBox="0 0 24 24"><path d="M18 5v14M5 5l10 7-10 7z"/></svg>';
+  if (!m.titulo) {
+    return mostrarCard("card-musica",
+      el("div", { class: "musica" },
+        el("div", { class: "capa vazia" }),
+        el("div", { class: "musica-info" }, el("strong", {}, m.aberto ? "Nada tocando" : "Spotify fechado"), el("span", {}, "diga “toca música” ou aperte S"))),
+      controles);
+  }
+  mostrarCard("card-musica",
+    el("div", { class: `musica ${m.tocando ? "tocando" : ""}` },
+      el("div", { class: "capa", style: m.capa ? `background-image:url("${m.capa}")` : "" }, el("div", { class: "barras" }, el("i"), el("i"), el("i"), el("i"))),
+      el("div", { class: "musica-info" }, el("strong", {}, m.titulo), el("span", {}, m.artista || m.album || ""))),
+    el("div", { class: "progresso" }, el("small", { class: "pos" }, fmtTempo(m.posicao || 0)), el("div", { class: "trilho" }, el("i")), el("small", {}, m.duracao ? fmtTempo(m.duracao) : "")),
+    controles);
+  atualizarProgresso(m);
+}
+function atualizarProgresso(m) {
+  const barra = $("card-musica").querySelector(".trilho i");
+  if (!barra || !m.duracao) return;
+  barra.style.width = `${Math.min(100, (100 * (m.posicao || 0)) / m.duracao)}%`;
+  $("card-musica").querySelector(".pos").textContent = fmtTempo(m.posicao || 0);
+}
+async function controlarMusica(acao, termo = "") {
+  try {
+    const r = await api("/api/musica", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ acao, termo }) });
+    if (r.fala && acao === "tocar") avisar(r.fala);
+    setTimeout(carregarMusica, 700);
+    setTimeout(carregarMusica, 2500);
+    return r;
+  } catch (erro) {
+    avisar(erro.message, { erro: true });
+    return { ok: false, fala: "" };
+  }
+}
+
+// ---------------------------------------------- avisos e janela (modal)
+function avisar(texto, { erro = false, acao = null, tempo = 4500 } = {}) {
+  const aviso = el("div", { class: `aviso ${erro ? "erro" : ""}` }, el("span", {}, texto),
+    acao ? el("button", {}, acao.rotulo) : null);
+  if (acao) aviso.querySelector("button").onclick = () => { acao.fn(); fecharAviso(); };
+  const fecharAviso = () => { aviso.classList.add("saindo"); setTimeout(() => aviso.remove(), 400); };
+  $("avisos").append(aviso);
+  setTimeout(fecharAviso, tempo);
+}
+
+// Janela: confirmar (sim/não) ou digitar um texto. Devolve uma Promise.
+let janelaAberta = null;
+function janela({ titulo, corpo = null, campo = null, sim = "Confirmar" }) {
+  return new Promise((resolve) => {
+    if (janelaAberta) janelaAberta(null);
+    $("janela-titulo").textContent = titulo;
+    const entrada = campo ? el("input", { type: "text", placeholder: campo, autocomplete: "off", spellcheck: "false" }) : null;
+    $("janela-corpo").replaceChildren(...[corpo, entrada].filter(Boolean));
+    $("janela-sim").firstChild.textContent = `${sim} `;
+    $("janela").hidden = false;
+    requestAnimationFrame(() => $("janela").classList.add("aberta"));
+    if (entrada) setTimeout(() => entrada.focus(), 50);
+    janelaAberta = (valor) => {
+      janelaAberta = null;
+      $("janela").classList.remove("aberta");
+      setTimeout(() => { if (!janelaAberta) $("janela").hidden = true; }, 300);
+      resolve(valor);
+    };
+    $("janela-sim").onclick = () => janelaAberta?.(entrada ? entrada.value.trim() || null : true);
+    $("janela-nao").onclick = () => janelaAberta?.(null);
+  });
+}
+
+// ------------------------------------------- agenda: criar e apagar
+async function novoEvento() {
+  const texto = await janela({ titulo: "Novo evento na agenda", campo: "ex.: dentista amanhã às 15h · reunião sexta das 14 às 16", sim: "Criar" });
+  if (texto) comando(/^(marca|agendar|adiciona|cria|coloca|anota)\b/i.test(texto) ? texto : `marca ${texto}`);
+}
+
+async function apagarEvento(ev) {
+  const quando = `${ev.data ? ev.data.split("-").reverse().slice(0, 2).join("/") + " · " : ""}${ev.dia_todo ? "dia todo" : `${ev.inicio}–${ev.fim}`}`;
+  const ok = await janela({
+    titulo: "Apagar este evento?",
+    corpo: el("div", { class: "janela-evento" }, el("strong", {}, ev.titulo), el("span", {}, quando),
+      ev.recorrente ? el("small", {}, "É um evento repetido: só esta vez será apagada.") : null),
+    sim: "Apagar",
+  });
+  if (!ok) return false;
+  try {
+    await api(`/api/agenda/evento/${encodeURIComponent(ev.id)}`, { method: "DELETE" });
+    avisar(`Apagado: ${ev.titulo}`);
+    await carregarAgenda();
+    return true;
+  } catch (erro) {
+    avisar(erro.message, { erro: true });
+    return false;
+  }
+}
+
+function acharEvento(id) {
+  for (const d of dados.agenda?.dias || []) {
+    const ev = d.eventos.find((e) => e.id === id);
+    if (ev) return { ...ev, data: d.data };
+  }
+  return null;
+}
+
 // ------------------------------------------- frases montadas com os dados
 const horaFalada = (hhmm) => { const [h, m] = hhmm.split(":"); return m === "00" ? `${+h}h` : `${+h}h${m}`; };
 const juntar = (itens) => (itens.length > 1 ? `${itens.slice(0, -1).join(", ")} e ${itens.at(-1)}` : itens[0] || "");
@@ -157,6 +323,17 @@ function fraseEmail() {
   if (e.resumo) return `${frase} ${e.resumo.replace(/\.?$/, ".")}`;
   const nomes = [...new Set(e.mensagens.map((m) => m.remetente))].slice(0, 3);
   return `${frase} ${nomes.length === 1 ? "É de" : "Os mais recentes são de"} ${juntar(nomes)}.`;
+}
+
+function fraseTarefas() {
+  const d = dados.notion;
+  if (!d) return "";
+  const fazendo = d.tarefas.filter((t) => t.status.trim() === "Fazendo").map((t) => t.titulo);
+  const n = d.tarefas.length;
+  if (!n) return "Sua lista de tarefas no Notion está zerada.";
+  let f = `No Notion, você tem ${n} ${n === 1 ? "tarefa aberta" : "tarefas abertas"}.`;
+  if (fazendo.length) f += ` Em andamento: ${juntar(fazendo.slice(0, 3))}.`;
+  return f;
 }
 
 // ----------------------------------------------------------------- fala
@@ -284,13 +461,19 @@ async function cenaNoticias(id, { comVoz = true } = {}) {
   }
 }
 
+async function cenaTarefas(id, { comVoz = true } = {}) {
+  if (!dados.notion) return comVoz && falar("O Notion ainda não está configurado. Rode o configurar-notion.", id);
+  Cenas.tarefas(dados.notion);
+  if (comVoz) await falar(fraseTarefas(), id);
+}
+
 // Briefing: tudo montado com dados reais, por isso começa na hora (sem esperar a IA)
 async function briefing() {
   if (Orbe.estado === "falando" && Cenas.atual) return pararTudo();
   await executar("briefing", async (id) => {
     Orbe.estado = "pensando";
     setEstado("Atualizando os dados…");
-    await Promise.race([Promise.all([carregarClima(), carregarAgenda(), carregarEmail(), carregarNoticias()]), esperar(5000)]);
+    await Promise.race([Promise.all([carregarClima(), carregarAgenda(), carregarEmail(), carregarNoticias(), carregarNotion()]), esperar(5000)]);
     conferir(id);
     const s = saudacao();
     Cenas.saudacao({ texto: s, nome: NOME, clima: dados.clima, agenda: dados.agenda, email: dados.email, noticias: dados.noticias });
@@ -298,8 +481,14 @@ async function briefing() {
     await esperar(1200); conferir(id);
     if (dados.clima) await cenaClima(id);
     if (dados.agenda) { await esperar(800); conferir(id); await cenaAgenda(id); }
+    if (dados.notion && dados.notion.tarefas.length) { await esperar(800); conferir(id); await cenaTarefas(id); }
     if (dados.email) { await esperar(800); conferir(id); await cenaEmail(id); }
     if (dados.noticias.length) { await esperar(800); conferir(id); await cenaNoticias(id); }
+    if (MUSICA_DEPOIS_DO_BRIEFING.ligado && new Date().getHours() < MUSICA_DEPOIS_DO_BRIEFING.ate_as && !dados.musica?.tocando) {
+      await esperar(600); conferir(id);
+      await falar("Pra começar bem o dia, uma música.", id);
+      controlarMusica("tocar");
+    }
   }, { segurar: 2500 });
 }
 
@@ -309,6 +498,8 @@ const ROTEIROS = {
   agenda: (dia, fala) => executar("agenda", (id) => cenaAgenda(id, dia, { fala })),
   noticias: () => executar("noticias", (id) => cenaNoticias(id)),
   email: () => executar("email", async (id) => { await carregarEmail(); conferir(id); await cenaEmail(id); }),
+  tarefas: () => executar(null, async (id) => { await carregarNotion(); conferir(id); await cenaTarefas(id); }),
+  musica: () => controlarMusica(dados.musica?.tocando ? "pausa" : "tocar"),
   parar: () => pararTudo(),
   inicio: () => pararTudo(),
 };
@@ -447,6 +638,44 @@ async function comando(texto) {
     return setEstado(`Ops: ${erro.message}`);
   }
   if (id !== roteiroAtual) return;
+  if (r.acao === "musica") {
+    Orbe.estado = "parado"; estadoParado();
+    setTimeout(carregarMusica, 800); setTimeout(carregarMusica, 3000);
+    if (r.fala) { avisar(r.fala); if (r.controle === "tocar" && r.ok === false) return executar(null, (idR) => falar(r.fala, idR), { segurar: 0 }); }
+    if (r.controle === "info" && r.fala) return executar(null, (idR) => falar(r.fala, idR), { segurar: 0 });
+    return;
+  }
+  if (r.acao === "tarefas") { dados.notion = r.notion?.configurado ? r.notion : dados.notion; return ROTEIROS.tarefas(); }
+  if (r.acao === "tarefa_criar") {
+    carregarNotion();
+    return executar(null, async (idR) => { await falar(r.fala, idR); }, { segurar: 0 });
+  }
+  if (r.acao === "agenda_criar") {
+    if (!r.evento) return executar(null, async (idR) => { Cenas.resposta(texto, r.fala); await falar(r.fala, idR); }, { segurar: 4000 });
+    await carregarAgenda();
+    const hoje = new Date();
+    const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const amanha = new Date(hoje.getTime() + 864e5);
+    const dia = r.evento.data === iso(hoje) ? "hoje" : r.evento.data === iso(amanha) ? "amanha" : r.evento.data;
+    avisar(`Criado: ${r.evento.titulo}`, { acao: { rotulo: "Desfazer", fn: async () => {
+      await api(`/api/agenda/evento/${encodeURIComponent(r.evento.id)}`, { method: "DELETE" }).catch((e) => avisar(e.message, { erro: true }));
+      avisar(`Desfeito: ${r.evento.titulo}`); carregarAgenda();
+    } }, tempo: 10000 });
+    return executar("agenda", async (idR) => { Cenas.agenda(dados.agenda, dia, r.evento.id); await falar(r.fala, idR); }, { segurar: 4500 });
+  }
+  if (r.acao === "agenda_remover") {
+    if (!r.candidatos || !r.candidatos.length) {
+      return executar(null, async (idR) => { Cenas.resposta(texto, r.fala); await falar(r.fala, idR); }, { segurar: 4000 });
+    }
+    pararTudo({ fecharCena: false });
+    const idR = roteiroAtual;
+    falar(r.fala, idR).catch(() => {});
+    const apagou = await apagarEvento(r.candidatos[0]);
+    speechSynthesis.cancel();
+    if (apagou) executar(null, (i) => falar("Feito, apaguei.", i), { segurar: 0 });
+    else { Orbe.estado = "parado"; estadoParado(); }
+    return;
+  }
   if (ROTEIROS[r.acao]) return ROTEIROS[r.acao](r.dia, r.fala);
   // Hora e data: frase pronta do Hub, com o relógio do PC (a IA não sabe as horas)
   if (r.acao === "hora" || r.acao === "data") {
@@ -506,7 +735,46 @@ async function verEventos() {
 }
 
 // ----------------------------------------------------------------- início
-$("orbe").addEventListener("click", () => briefing());
+// Cliques nos cards: tarefa do Notion avança, × apaga evento, controles do Spotify
+document.addEventListener("click", (ev) => {
+  const tarefa = ev.target.closest("#card-notion li[data-id]");
+  if (tarefa) return avancarTarefa(tarefa);
+  const apagar = ev.target.closest("#card-agenda .apagar");
+  if (apagar) { const e = acharEvento(apagar.dataset.id); if (e) apagarEvento(e); return; }
+  const botaoMusica = ev.target.closest("[data-musica]");
+  if (botaoMusica) return controlarMusica(botaoMusica.dataset.musica);
+});
+$("agenda-novo").addEventListener("click", (ev) => { ev.stopPropagation(); novoEvento(); });
+$("notion-novo").addEventListener("click", async (ev) => {
+  ev.stopPropagation();
+  const titulo = await janela({ titulo: "Nova tarefa no Notion", campo: "ex.: estudar FastAPI", sim: "Adicionar" });
+  if (!titulo) return;
+  try { await api("/api/notion/tarefa", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ titulo }) }); avisar(`Tarefa criada: ${titulo}`); carregarNotion(); }
+  catch (erro) { avisar(erro.message, { erro: true }); }
+});
+
+// Cards reagem ao mouse: inclinam na direção do cursor, sobem e acendem um reflexo
+function ligarCards() {
+  for (const card of document.querySelectorAll(".card")) {
+    card.addEventListener("pointermove", (ev) => {
+      const r = card.getBoundingClientRect();
+      const x = (ev.clientX - r.left) / r.width, y = (ev.clientY - r.top) / r.height;
+      card.style.setProperty("--ry", `${(x - 0.5) * 9}deg`);
+      card.style.setProperty("--rx", `${(0.5 - y) * 7}deg`);
+      card.style.setProperty("--mx", `${x * 100}%`);
+      card.style.setProperty("--my", `${y * 100}%`);
+      card.style.setProperty("--ty", "-4px");
+      card.style.setProperty("--zoom", "1.015");
+      card.style.setProperty("--brilho", "0.13");
+      card.classList.add("sob-mouse");
+    });
+    card.addEventListener("pointerleave", () => {
+      for (const v of ["--rx", "--ry", "--ty", "--zoom", "--brilho"]) card.style.removeProperty(v);
+      card.classList.remove("sob-mouse");
+    });
+  }
+}
+ligarCards();
 $("botoes").addEventListener("click", (ev) => {
   const b = ev.target.closest("button");
   if (!b) return;
@@ -514,19 +782,27 @@ $("botoes").addEventListener("click", (ev) => {
   if (b.dataset.acao === "ouvir") return ouvir();
   ROTEIROS[b.dataset.acao]?.();
 });
-const ATALHOS = { c: "clima", a: "agenda", n: "noticias", e: "email" };
+const ATALHOS = { c: "clima", a: "agenda", n: "noticias", e: "email", s: "musica" };
 document.addEventListener("keydown", (ev) => {
+  if (janelaAberta) {   // janela aberta: Enter confirma, Esc cancela, o resto é digitação
+    if (ev.key === "Enter") { ev.preventDefault(); $("janela-sim").click(); }
+    else if (ev.key === "Escape") { ev.preventDefault(); janelaAberta(null); }
+    return;
+  }
   if (ev.repeat || ev.ctrlKey || ev.altKey || ev.metaKey) return;
+  if (ev.key === "+" && dados.agenda?.escrita) { ev.preventDefault(); return novoEvento(); }
+  if (ev.key.toLowerCase() === "t" && dados.notion) { ev.preventDefault(); return $("notion-novo").click(); }
+  if (ev.key === "MediaTrackNext" || ev.key === "MediaTrackPrevious" || ev.key === "MediaPlayPause") return setTimeout(carregarMusica, 600);
   const tecla = ev.key.toLowerCase();
   if (ev.code === "Space") { ev.preventDefault(); briefing(); }
   else if (tecla === "m") ouvir();
   else if (tecla === "escape") pararTudo();
-  else if (tecla === "r") { carregarClima(); carregarAgenda(); carregarNoticias(); carregarEmail(); setEstado("Dados atualizados"); }
+  else if (tecla === "r") { carregarClima(); carregarAgenda(); carregarNoticias(); carregarEmail(); carregarNotion(); carregarMusica(); setEstado("Dados atualizados"); }
   else if (ATALHOS[tecla]) ROTEIROS[ATALHOS[tecla]]();
 });
 speechSynthesis.onvoiceschanged = () => escolherVoz();
 
-Orbe.iniciar($("orbe"));
+Orbe.iniciar($("orbe"), { aoClicar: () => briefing() });
 atualizarRelogio();
 setInterval(atualizarRelogio, 1000);
 estadoParado();
@@ -536,6 +812,10 @@ carregarClima();
 carregarAgenda();
 carregarNoticias();
 carregarEmail();
+carregarNotion();
+carregarMusica();
+setInterval(carregarNotion, 2 * 60 * 1000);
+setInterval(carregarMusica, 3000);
 setInterval(carregarClima, 15 * 60 * 1000);
 setInterval(carregarAgenda, 5 * 60 * 1000);
 setInterval(carregarNoticias, 10 * 60 * 1000);
