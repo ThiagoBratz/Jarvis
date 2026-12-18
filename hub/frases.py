@@ -7,7 +7,7 @@ usadas pela Alexa.
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 
 
 def saudacao(agora: datetime | None = None) -> str:
@@ -46,7 +46,44 @@ def frase_clima(c: dict) -> str:
     return frase
 
 
+SEMANA = ["segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo"]
+MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto",
+         "setembro", "outubro", "novembro", "dezembro"]
+
+
+def nome_do_dia(data: date) -> str:
+    """date(2026,12,20) -> "domingo, dia 20" (com "no"/"na" na frente)."""
+    nome = SEMANA[data.weekday()]
+    artigo = "No" if nome in ("sábado", "domingo") else "Na"
+    return f"{artigo} {nome}{'-feira' if data.weekday() < 5 else ''}, dia {data.day}"
+
+
+def frase_hora(agora: datetime | None = None) -> str:
+    """Hora do relógio do PC, do jeito que se fala: "Agora são 23 horas e 5 minutos."."""
+    agora = agora or datetime.now()
+    h, m = agora.hour, agora.minute
+    if h == 0:
+        verbo, base = "é", "meia-noite"
+    elif h == 12:
+        verbo, base = "é", "meio-dia"
+    elif h == 1:
+        verbo, base = "é", "1 hora"
+    else:
+        verbo, base = "são", f"{h} horas"
+    if m == 0:
+        return f"Agora {verbo} {base}" + ("" if h in (0, 12) else " em ponto") + "."
+    return f"Agora {verbo} {base} e {'1 minuto' if m == 1 else f'{m} minutos'}."
+
+
+def frase_data(agora: datetime | None = None) -> str:
+    agora = agora or datetime.now()
+    nome = SEMANA[agora.weekday()] + ("-feira" if agora.weekday() < 5 else "")
+    return f"Hoje é {nome}, {agora.day} de {MESES[agora.month - 1]} de {agora.year}."
+
+
 def frase_agenda(agenda: dict, dia: str = "hoje") -> str:
+    if dia not in ("hoje", "amanha"):
+        return frase_agenda_data(agenda, dia)
     amanha = agenda.get("amanha", [])
     if dia == "amanha":
         if not amanha:
@@ -66,11 +103,23 @@ def frase_agenda(agenda: dict, dia: str = "hoje") -> str:
     return f"{prefixo}{livre} Amanhã também."
 
 
+def frase_agenda_data(agenda: dict, data_iso: str) -> str:
+    """Agenda de um dia qualquer dos próximos 8 ("o que eu tenho domingo?")."""
+    data = date.fromisoformat(data_iso)
+    dia = next((d for d in agenda.get("dias", []) if d["data"] == data_iso), None)
+    if dia is None:
+        return f"{nome_do_dia(data)}, ainda não consigo ver: eu só olho a agenda das próximas duas semanas."
+    eventos = dia["eventos"]
+    if not eventos:
+        return f"{nome_do_dia(data)}, sua agenda tá livre."
+    return f"{nome_do_dia(data)}, você tem {juntar(_nomes(eventos[:5]))}."
+
+
 def frase_noticias(noticias: list[dict], quantas: int = 3) -> str:
     titulos = [n["titulo"].strip().rstrip(".") for n in noticias[:quantas] if n.get("titulo")]
     if not titulos:
         return ""
-    return "Nas notícias: " + ". ".join(titulos) + "."
+    return "As principais notícias: " + ". ".join(titulos) + "."
 
 
 # ---- títulos curtos para a tela redonda do Echo Spot (cabe pouca coisa)
@@ -79,6 +128,13 @@ def titulo_clima(c: dict) -> str:
 
 
 def titulo_agenda(agenda: dict, dia: str = "hoje") -> str:
+    if dia not in ("hoje", "amanha"):
+        data = date.fromisoformat(dia)
+        eventos = next((d["eventos"] for d in agenda.get("dias", []) if d["data"] == dia), None)
+        rotulo = f"{SEMANA[data.weekday()][:3].capitalize()} {data.day:02d}/{data.month:02d}"
+        if eventos is None:
+            return rotulo
+        return f"{rotulo}: livre" if not eventos else f"{rotulo}: {len(eventos)} compromisso" + ("s" if len(eventos) > 1 else "")
     if dia == "amanha":
         n = len(agenda.get("amanha", []))
         return "Amanhã: livre" if n == 0 else f"Amanhã: {n} compromisso" + ("s" if n > 1 else "")
@@ -88,3 +144,28 @@ def titulo_agenda(agenda: dict, dia: str = "hoje") -> str:
         return "Hoje: livre"
     quando = "" if proximo["dia_todo"] else " " + hora_falada(proximo["inicio"])
     return f"{proximo['titulo']}{quando}"
+
+
+def frase_email(e: dict) -> str:
+    """'Você tem 4 e-mails não lidos na Principal.' + resumo da IA (ou os remetentes)."""
+    n = e.get("total_nao_lidos", len(e.get("mensagens", [])))
+    if n == 0:
+        return "Nenhum e-mail não lido na caixa de entrada."
+    plural = "e-mail não lido" if n == 1 else "e-mails não lidos"
+    frase = f"Você tem {n} {plural} na caixa de entrada."
+    if e.get("resumo"):
+        return f"{frase} {e['resumo'].rstrip('.')}."
+    nomes = []
+    for m in e["mensagens"]:
+        if m["remetente"] not in nomes:
+            nomes.append(m["remetente"])
+    return f"{frase} {'É de' if len(nomes) == 1 else 'Os mais recentes são de'} {juntar(nomes[:3])}."
+
+
+def titulo_email(e: dict) -> str:
+    n = e.get("total_nao_lidos", len(e.get("mensagens", [])))
+    return "Nenhum e-mail novo" if n == 0 else f"{n} e-mail" + (" não lido" if n == 1 else "s não lidos")
+
+
+def titulo_noticias(noticias: list[dict]) -> str:
+    return noticias[0]["titulo"][:40] if noticias else "Sem notícias"

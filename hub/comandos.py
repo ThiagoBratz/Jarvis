@@ -1,0 +1,94 @@
+"""Entende um comando falado no PC (microfone da tela) e diz o que fazer.
+
+A tela manda o texto reconhecido para POST /api/comando. Aqui só se decide a
+AÇÃO; quem monta a fala com os números é a tela (dados reais, sem IA). Só a
+ação "pergunta" usa a IA local.
+
+Ações: briefing, clima, agenda, noticias, email, hora, data, parar, inicio, pergunta.
+"""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+from datetime import date, timedelta
+
+
+def _normalizar(texto: str) -> str:
+    """Minúsculas, sem acento e sem o "jarvis" do começo."""
+    texto = unicodedata.normalize("NFD", texto.lower())
+    texto = "".join(c for c in texto if unicodedata.category(c) != "Mn")
+    texto = re.sub(r"[^\w\s-]", " ", texto)
+    texto = re.sub(r"^\s*(ei |e ai |oi |ok |hey )?(jarvis|jarbas|jarves)[\s,]*", "", texto)
+    return re.sub(r"\s+", " ", texto).strip()
+
+
+# A ordem importa: a primeira regra que bater ganha.
+REGRAS: list[tuple[str, re.Pattern]] = [
+    ("parar", re.compile(r"^(para|pare|parar|chega|silencio|cala a boca|cancela|stop)\b")),
+    # Hora e data: vêm do relógio do PC, nunca da IA (ela não sabe que horas são)
+    ("hora", re.compile(r"\b(que horas?( sao| e|$)|qual (a|e a) hora|me (diz|fala) (as|a) horas?|horas agora|hora certa)\b")),
+    ("data", re.compile(r"\b(que dia (e|eh) hoje|qual (a|e a) data|data de hoje|dia de hoje|em que dia estamos|que dia da semana)\b")),
+    ("inicio", re.compile(r"^(volta|voltar|tela inicial|inicio|fecha( isso)?)\b")),
+    ("briefing", re.compile(r"\b(bom dia|boa tarde|boa noite|briefing|resumo do dia|meu dia)\b")),
+    ("email", re.compile(r"\b(e[\s-]?mails?|imeios?|caixa de entrada|correio|gmail|nao lidos?)\b")),
+    ("noticias", re.compile(r"\b(noticias?|manchetes?|novidades|o que (esta|ta) acontecendo)\b")),
+    ("agenda", re.compile(r"\b(agenda|compromissos?|tenho (hoje|amanha|pra fazer)|o que eu tenho|proximo compromisso)\b")),
+    # "tempo" só com artigo ("como tá o tempo"), para "quanto tempo..." ir para a IA
+    ("clima", re.compile(r"\b(clima|(o|do) tempo|previsao|temperatura|chover|chuva|frio|calor|guarda-?chuva|graus)\b")),
+]
+
+
+def classificar(texto: str) -> str:
+    normal = _normalizar(texto)
+    if not normal:
+        return "vazio"
+    for acao, regra in REGRAS:
+        if regra.search(normal):
+            return acao
+    return "pergunta"
+
+
+DIAS_SEMANA = {"segunda": 0, "terca": 1, "quarta": 2, "quinta": 3, "sexta": 4, "sabado": 5, "domingo": 6}
+
+
+def resolver_dia(texto: str, hoje: date | None = None) -> date:
+    """"domingo" -> próximo domingo; "dia 20" -> dia 20 (deste mês ou do próximo);
+    "depois de amanhã", "amanhã", "hoje". Sem dia no texto: hoje."""
+    hoje = hoje or date.today()
+    t = _normalizar(texto)
+    if re.search(r"\bdepois de amanha\b", t):
+        return hoje + timedelta(days=2)
+    if re.search(r"\bamanha\b", t):
+        return hoje + timedelta(days=1)
+    for nome, numero in DIAS_SEMANA.items():
+        if re.search(rf"\b{nome}\b", t):
+            dias = (numero - hoje.weekday()) % 7
+            if dias == 0 and re.search(r"\b(que vem|proxim[oa])\b", t):
+                dias = 7
+            return hoje + timedelta(days=dias)
+    if re.search(r"\bfim de semana\b", t):
+        return hoje + timedelta(days=(5 - hoje.weekday()) % 7)
+    achou = re.search(r"\bdia (\d{1,2})\b", t)
+    if achou:
+        dia = int(achou.group(1))
+        for mes in range(0, 3):  # este mês ou os próximos
+            ano, m = hoje.year + (hoje.month - 1 + mes) // 12, (hoje.month - 1 + mes) % 12 + 1
+            try:
+                alvo = date(ano, m, dia)
+            except ValueError:
+                continue
+            if alvo >= hoje:
+                return alvo
+    return hoje
+
+
+def dia_pedido(texto: str, hoje: date | None = None) -> str:
+    """"hoje", "amanha" ou a data ("2026-12-20") de outro dia."""
+    hoje = hoje or date.today()
+    alvo = resolver_dia(texto, hoje)
+    if alvo == hoje:
+        return "hoje"
+    if alvo == hoje + timedelta(days=1):
+        return "amanha"
+    return alvo.isoformat()

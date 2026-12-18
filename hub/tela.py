@@ -18,6 +18,9 @@ def abrir_tela() -> None:
         subprocess.Popen([
             edge, "--kiosk", URL, "--edge-kiosk-type=fullscreen",
             "--no-first-run", "--autoplay-policy=no-user-gesture-required",
+            # Libera o microfone sem perguntar (comando de voz da tela). Vale só
+            # para este perfil separado, que só abre o JARVIS em 127.0.0.1.
+            "--use-fake-ui-for-media-stream",
             f"--user-data-dir={perfil}",
         ])
     else:

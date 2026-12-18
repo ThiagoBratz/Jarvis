@@ -221,3 +221,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Resultados dos testes (gerados no PC)
+resultados-testes/

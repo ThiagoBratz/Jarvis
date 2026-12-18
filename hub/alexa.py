@@ -11,8 +11,12 @@ Cada pedido passa por 3 conferências antes de ser respondido:
 3. (opcional) ID do usuário igual ao do alexa.json
 
 Respostas:
-- agenda, clima, resumo do dia: montados com os dados reais (hub/frases.py), sem IA
+- agenda, clima, e-mail, notícias, resumo do dia: montados com os dados reais
+  (hub/frases.py), sem IA. Se a tela do monitor estiver aberta, ela mostra a
+  cena correspondente (clima, agenda...) enquanto a Alexa fala
 - "bom dia": acende o briefing na tela do monitor
+- "Alexa, abre o Jarvis": modo conversa. A sessão fica aberta depois de
+  cada resposta, para pedir outra coisa sem repetir "Alexa, pede pro Jarvis"
 - pergunta livre: vai para a IA local do OpenJarvis (sem ferramentas)
 """
 
@@ -22,13 +26,13 @@ import asyncio
 import json
 import logging
 import re
-import threading
+from datetime import datetime
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request
 
 from hub import app as hub
-from hub import eventos, frases, tela, verificacao
+from hub import comandos, eventos, frases, ia, tela, verificacao
 
 log = logging.getLogger("uvicorn.error")  # aparece no hub.log
 
@@ -40,13 +44,6 @@ LIMITE_DADOS_SEGUNDOS = 4.0
 TAMANHO_MAXIMO = 64 * 1024
 TITULO_CARD = "J.A.R.V.I.S."
 
-PROMPT_IA = (
-    "Você é o JARVIS, assistente pessoal do Thiago. Responda em português do Brasil, "
-    "de forma informal e direta, em no máximo duas frases curtas. Sem listas, sem "
-    "markdown e sem emojis, porque a resposta vai ser falada pela Alexa. Se a pergunta "
-    "depender da agenda, do clima ou de dados pessoais do Thiago, diga que não tem esse "
-    "dado em vez de inventar.\n\nPergunta: {pergunta}"
-)
 
 
 def config_alexa() -> dict:
@@ -56,6 +53,12 @@ def config_alexa() -> dict:
 # ------------------------------------------------------------- respostas
 def resposta(texto: str, fim: bool = True, reprompt: str | None = None, card: bool = True,
              titulo: str = TITULO_CARD) -> dict:
+    """Monta a resposta no formato da Alexa.
+
+    Obs.: o Echo Spot (2024) não aceita telas próprias de skill (APL). Na tela
+    redonda ele mostra o ÍCONE da skill (o orbe azul, alexa/icone-512.png) e
+    o título do card. Por isso o título leva o resumo.
+    """
     corpo: dict[str, Any] = {
         "outputSpeech": {"type": "PlainText", "text": texto},
         "shouldEndSession": fim,
@@ -78,18 +81,45 @@ async def _com_limite(corotina, segundos: float = LIMITE_DADOS_SEGUNDOS):
         return None
 
 
+def mostrar_no_monitor(cena: str, **dados) -> None:
+    """Se a tela do JARVIS estiver aberta, ela mostra a cena (sem falar: quem fala é a Alexa)."""
+    if eventos.tela_aberta():
+        eventos.publicar("cena", nome=cena, **dados)
+
+
 def _valor_slot(intent: dict, nome: str) -> str:
     return str(((intent.get("slots") or {}).get(nome) or {}).get("value") or "").strip()
 
 
 # ----------------------------------------------------------- intenções
+def _dia_do_slot(valor: str) -> str:
+    """O slot "dia" é AMAZON.DATE: a Alexa já manda a data ("2026-12-20" para
+    "domingo"), ou "2026-W51-WE" para "fim de semana". Devolve "hoje", "amanha" ou a data."""
+    from datetime import date, timedelta
+
+    valor = (valor or "").strip()
+    hoje = date.today()
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", valor):
+        alvo = date.fromisoformat(valor)
+    elif valor.endswith("-WE"):                       # fim de semana -> sábado
+        alvo = hoje + timedelta(days=(5 - hoje.weekday()) % 7)
+    elif valor:
+        return comandos.dia_pedido(valor)              # texto ("amanhã", "domingo")
+    else:
+        return "hoje"
+    if alvo <= hoje:
+        return "hoje"
+    return "amanha" if alvo == hoje + timedelta(days=1) else alvo.isoformat()
+
+
 async def agenda(intent: dict) -> dict:
-    dia = "amanha" if "amanh" in _valor_slot(intent, "dia").lower() else "hoje"
+    dia = _dia_do_slot(_valor_slot(intent, "dia"))
     dados = await _com_limite(hub.agenda())
     if not dados:
         return resposta("Não consegui abrir sua agenda agora. Tenta de novo daqui a pouco.")
     if not dados.get("configurado"):
         return resposta("A agenda ainda não está configurada no JARVIS.")
+    mostrar_no_monitor("agenda", dia=dia)
     return resposta(frases.frase_agenda(dados, dia), titulo=frases.titulo_agenda(dados, dia))
 
 
@@ -99,18 +129,53 @@ async def clima(intent: dict) -> dict:
         return resposta("Não consegui ver o clima agora. Tenta de novo daqui a pouco.")
     if not dados.get("configurado"):
         return resposta("O clima ainda não está configurado no JARVIS.")
+    mostrar_no_monitor("clima")
     return resposta(frases.frase_clima(dados), titulo=frases.titulo_clima(dados))
 
 
+async def hora(intent: dict) -> dict:
+    texto = frases.frase_hora()                    # relógio do PC, nunca a IA
+    mostrar_no_monitor("resposta", pergunta="Que horas são?", texto=texto)
+    return resposta(texto, titulo=datetime.now().strftime("%H:%M"))
+
+
+async def data(intent: dict) -> dict:
+    texto = frases.frase_data()
+    mostrar_no_monitor("resposta", pergunta="Que dia é hoje?", texto=texto)
+    return resposta(texto, titulo=datetime.now().strftime("%d/%m/%Y"))
+
+
+async def email(intent: dict) -> dict:
+    dados = await _com_limite(hub.caixa_de_email(), 6.0)
+    if not dados:
+        return resposta("Não consegui abrir seu e-mail agora. Tenta de novo daqui a pouco.")
+    if not dados.get("configurado"):
+        return resposta("O e-mail ainda não está configurado no JARVIS.")
+    mostrar_no_monitor("email")
+    return resposta(frases.frase_email(dados), titulo=frases.titulo_email(dados))
+
+
+async def noticias(intent: dict) -> dict:
+    dados = await _com_limite(hub.noticias(), 7.0)
+    lista = (dados or {}).get("noticias", [])
+    if not lista:
+        return resposta("Não consegui buscar as notícias agora.")
+    mostrar_no_monitor("noticias")
+    return resposta(frases.frase_noticias(lista, 3), titulo=frases.titulo_noticias(lista))
+
+
 async def resumo_do_dia(intent: dict) -> dict:
-    c, a, n = await asyncio.gather(
-        _com_limite(hub.clima()), _com_limite(hub.agenda()), _com_limite(hub.noticias())
+    c, a, e, n = await asyncio.gather(
+        _com_limite(hub.clima()), _com_limite(hub.agenda()), _com_limite(hub.caixa_de_email()),
+        _com_limite(hub.noticias())
     )
     partes = [f"{frases.saudacao()}, Thiago."]
     if c and c.get("configurado"):
         partes.append(frases.frase_clima(c))
     if a and a.get("configurado"):
         partes.append(frases.frase_agenda(a, "hoje"))
+    if e and e.get("configurado"):
+        partes.append(frases.frase_email(e))
     if n:
         partes.append(frases.frase_noticias(n.get("noticias", [])))
     titulo = frases.titulo_clima(c) if c and c.get("configurado") else TITULO_CARD
@@ -127,33 +192,12 @@ async def bom_dia(intent: dict) -> dict:
                     titulo="Abrindo no monitor")
 
 
-# --- pergunta livre (IA local). Uma pergunta por vez, porque a GPU é pequena.
-_jarvis = None
-_trava_ia = threading.Lock()
+# --- pergunta livre (IA local, hub/ia.py). Uma pergunta por vez, porque a GPU é pequena.
 _pendente: dict | None = None  # {"pergunta": str, "tarefa": asyncio.Task}
 
 
-def _perguntar_ia(pergunta: str) -> str:
-    global _jarvis
-    with _trava_ia:
-        if _jarvis is None:
-            from openjarvis.sdk import Jarvis
-
-            _jarvis = Jarvis()
-        # Sem "agent" = modo direto: a IA só responde texto, não usa ferramentas.
-        return _jarvis.ask(PROMPT_IA.format(pergunta=pergunta), context=False,
-                           max_tokens=160, temperature=0.4)
-
-
 def limpar_texto_ia(texto: str) -> str:
-    texto = re.sub(r"<think>.*?</think>", " ", texto or "", flags=re.S)
-    texto = re.sub(r"[*#`_>|]", " ", texto)
-    texto = re.sub(r"\s+", " ", texto).strip()
-    texto = re.sub(r"\s+([,.!?;:])", r"\1", texto)
-    if len(texto) > 500:
-        corte = texto[:500]
-        texto = corte[: corte.rfind(".") + 1] or corte
-    return texto or "Fiquei sem resposta pra essa."
+    return ia.limpar(texto) or "Fiquei sem resposta pra essa."
 
 
 async def _esperar_resposta(limite: float) -> dict:
@@ -168,8 +212,11 @@ async def _esperar_resposta(limite: float) -> dict:
         log.warning("Alexa: erro na IA: %s", erro)
         _pendente = None
         return resposta("Deu erro na IA aqui no PC. Confere se o Ollama está ligado.")
+    pergunta_feita = _pendente["pergunta"]
     _pendente = None
-    return resposta(limpar_texto_ia(texto))
+    texto = limpar_texto_ia(texto)
+    mostrar_no_monitor("resposta", pergunta=pergunta_feita, texto=texto)
+    return resposta(texto)
 
 
 # Intenções "PerguntaQuemIntent", "PerguntaOQueIntent"...: a Alexa tira a palavra
@@ -179,8 +226,6 @@ PALAVRA_DA_PERGUNTA = {
     "PerguntaQuandoIntent": "quando", "PerguntaOndeIntent": "onde", "PerguntaComoIntent": "como",
     "PerguntaPorQueIntent": "por que", "PerguntaQuantoIntent": "quanto",
 }
-SOBRE_AGENDA = re.compile(r"\b(agenda|compromissos?|tenho (hoje|amanh[ãa]|pra fazer))\b", re.I)
-SOBRE_CLIMA = re.compile(r"\b(o tempo|clima|chover|chuva|temperatura|frio|calor)\b", re.I)
 
 
 async def pergunta(intent: dict) -> dict:
@@ -189,17 +234,29 @@ async def pergunta(intent: dict) -> dict:
     palavra = PALAVRA_DA_PERGUNTA.get(intent.get("name", ""))
     if texto and palavra:
         texto = f"{palavra} {texto}"
-    # Princípio do projeto: agenda e clima vêm dos dados, nunca da IA
-    if texto and SOBRE_AGENDA.search(texto):
-        return await agenda({"slots": {"dia": {"value": "amanhã" if "amanh" in texto.lower() else "hoje"}}})
-    if texto and SOBRE_CLIMA.search(texto):
-        return await clima(intent)
+    # Princípio do projeto: agenda, clima, e-mail e notícias vêm dos dados, nunca da IA.
+    # A mesma regra do microfone da tela (hub/comandos.py) decide para onde vai.
+    if texto:
+        acao = comandos.classificar(texto)
+        if acao == "hora":
+            return await hora(intent)
+        if acao == "data":
+            return await data(intent)
+        if acao == "agenda":
+            return await agenda({"slots": {"dia": {"value": comandos.dia_pedido(texto)}}})
+        if acao == "clima":
+            return await clima(intent)
+        if acao == "email":
+            return await email(intent)
+        if acao == "noticias":
+            return await noticias(intent)
     if not texto:
         return resposta("Qual é a pergunta?", fim=False, reprompt="Pode perguntar.", card=False)
     if _pendente and not _pendente["tarefa"].done():
         return resposta("Ainda tô terminando a pergunta anterior. Diz sim pra ouvir a resposta.",
                         fim=False, reprompt="Quer a resposta? Diz sim.", card=False)
-    _pendente = {"pergunta": texto, "tarefa": asyncio.create_task(asyncio.to_thread(_perguntar_ia, texto))}
+    _pendente = {"pergunta": texto, "tarefa": asyncio.create_task(
+        asyncio.to_thread(ia.perguntar, ia.PROMPT_PERGUNTA.format(pergunta=texto)))}
     return await _esperar_resposta(LIMITE_IA_SEGUNDOS)
 
 
@@ -215,9 +272,9 @@ async def nao(intent: dict) -> dict:
 
 async def ajuda(intent: dict) -> dict:
     return resposta(
-        "Você pode pedir: o que eu tenho hoje, o que eu tenho amanhã, como tá o tempo, "
-        "resumo do dia, bom dia pra ligar o monitor, ou me diz seguido de uma pergunta. "
-        "O que vai ser?", fim=False, reprompt="O que você quer saber?")
+        "Você pode pedir: o que eu tenho hoje, como tá o tempo, meus e-mails, as notícias, "
+        "resumo do dia, bom dia pra ligar o monitor, ou fazer uma pergunta começando com "
+        "quem, o que, qual, como ou me diz. O que vai ser?", fim=False, reprompt="O que você quer saber?")
 
 
 async def parar(intent: dict) -> dict:
@@ -235,6 +292,10 @@ INTENCOES = {
     "AgendaIntent": agenda,
     "ClimaIntent": clima,
     "ResumoIntent": resumo_do_dia,
+    "EmailIntent": email,
+    "HoraIntent": hora,
+    "DataIntent": data,
+    "NoticiasIntent": noticias,
     "BomDiaIntent": bom_dia,
     "PerguntaIntent": pergunta,
     **{nome: pergunta for nome in PALAVRA_DA_PERGUNTA},
@@ -249,18 +310,40 @@ INTENCOES = {
 }
 
 
+# Intenções que encerram a conversa mesmo no modo conversa
+ENCERRAM = {"AMAZON.StopIntent", "AMAZON.CancelIntent", "AMAZON.NavigateHomeIntent", "AMAZON.NoIntent"}
+
+
+async def chamar_jarvis() -> dict:
+    """ "Alexa, abre o Jarvis": abre o modo conversa e
+    acende o orbe no monitor, já esperando o pedido."""
+    mostrar_no_monitor("chamado")
+    corpo = resposta("Pois não, Thiago?", fim=False, card=True, titulo="Jarvis ouvindo",
+                     reprompt="Pode pedir: agenda, clima, e-mails, notícias ou uma pergunta.")
+    corpo["sessionAttributes"] = {"conversa": True}
+    return corpo
+
+
 async def responder(dados: dict) -> dict:
     pedido = dados.get("request", {})
     tipo = pedido.get("type")
     if tipo == "LaunchRequest":
-        return resposta("Fala, Thiago. O que você precisa?", fim=False,
-                        reprompt="Pode pedir sua agenda, o clima, o resumo do dia ou fazer uma pergunta.",
-                        card=False)
+        return await chamar_jarvis()
     if tipo == "IntentRequest":
         intent = pedido.get("intent", {})
-        acao = INTENCOES.get(intent.get("name"), nao_entendi)
-        log.info("Alexa: %s", intent.get("name"))
-        return await acao(intent)
+        nome = intent.get("name")
+        acao = INTENCOES.get(nome, nao_entendi)
+        log.info("Alexa: %s", nome)
+        corpo = await acao(intent)
+        # Modo conversa: a sessão continua aberta depois da resposta (a Alexa
+        # fica ouvindo alguns segundos; se ninguém falar, ela fecha sozinha).
+        atributos = dados.get("session", {}).get("attributes") or {}
+        if atributos.get("conversa") and nome not in ENCERRAM:
+            corpo["response"]["shouldEndSession"] = False
+            corpo["sessionAttributes"] = {"conversa": True}
+        elif nome in ENCERRAM and eventos.tela_aberta():
+            eventos.publicar("cena", nome="inicio")
+        return corpo
     return {"version": "1.0", "response": {}}  # SessionEndedRequest e outros
 
 

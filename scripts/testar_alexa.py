@@ -74,22 +74,40 @@ cliente = TestClient(alexa.app)
 cliente.__enter__()  # mantém um único loop: a tarefa da IA continua entre os pedidos
 
 
-def pedir(tipo="IntentRequest", intent=None, slots=None, skill=SKILL):
+def pedir(tipo="IntentRequest", intent=None, slots=None, skill=SKILL, atributos=None, completo=False):
     req = {"type": tipo, "timestamp": datetime.now(timezone.utc).isoformat(), "locale": "pt-BR"}
     if intent:
         req["intent"] = {"name": intent, "slots": {k: {"name": k, "value": v} for k, v in (slots or {}).items()}}
     corpo = {"version": "1.0", "context": {"System": {"application": {"applicationId": skill},
                                                       "user": {"userId": "amzn1.ask.account.teste"}}},
              "request": req}
+    if atributos is not None:
+        corpo["session"] = {"new": False, "attributes": atributos}
     r = cliente.post("/alexa", json=corpo)
     if r.status_code != 200:
-        return r.status_code, "", None
+        return (r.status_code, "", None, {}) if completo else (r.status_code, "", None)
     resp = r.json()["response"]
-    return 200, resp.get("outputSpeech", {}).get("text", ""), resp
+    texto = resp.get("outputSpeech", {}).get("text", "")
+    return (200, texto, resp, r.json()) if completo else (200, texto, resp)
 
 
-st, texto, resp = pedir("LaunchRequest")
-ok("Abrir a skill (Alexa, abre o Jarvis)", st == 200 and texto and resp["shouldEndSession"] is False, texto)
+eventos.consumir()
+eventos._ultimo_contato = time.time()                  # finge que a tela está aberta
+st, texto, resp, corpo = pedir("LaunchRequest", completo=True)
+ok("Abrir o Jarvis (Alexa, abre o Jarvis) abre o modo conversa",
+   st == 200 and texto and resp["shouldEndSession"] is False and corpo.get("sessionAttributes", {}).get("conversa"), texto)
+ok("Chamar o Jarvis acende o orbe no monitor", any(e.get("nome") == "chamado" for e in eventos.consumir()))
+eventos._ultimo_contato = time.time()
+st, texto, resp, corpo = pedir(intent="ClimaIntent", atributos={"conversa": True}, completo=True)
+ok("Modo conversa: depois da resposta a sessão continua aberta", st == 200 and resp["shouldEndSession"] is False
+   and corpo.get("sessionAttributes", {}).get("conversa"), texto[:60])
+ok("Modo conversa: o monitor mostra a cena do clima", any(e.get("nome") == "clima" for e in eventos.consumir()))
+st, texto, resp, corpo = pedir(intent="AMAZON.StopIntent", atributos={"conversa": True}, completo=True)
+ok("Modo conversa: 'valeu' encerra", st == 200 and resp["shouldEndSession"] is True, texto)
+st, texto, resp = pedir(intent="NoticiasIntent")
+ok("Notícias: só 3 manchetes", st == 200 and texto.startswith("As principais notícias") and texto.count(". ") <= 3, texto[:120])
+st, texto, resp = pedir(intent="EmailIntent")
+ok("E-mail pela Alexa (dados reais)", st == 200 and ("e-mail" in texto.lower()), texto[:120])
 
 st, texto, resp = pedir(intent="AgendaIntent", slots={"dia": "hoje"})
 ok("Agenda de hoje", st == 200 and len(texto) > 10 and "Não consegui" not in texto, texto)
@@ -118,6 +136,21 @@ st, _, _ = pedir(intent="AgendaIntent")
 ok("Recusa usuário diferente quando user_id está travado", st == 403, f"HTTP {st}")
 alexa.config_alexa = lambda: {"skill_id": SKILL}
 
+from datetime import date as _date
+_agora = datetime.now()
+st, texto, resp = pedir(intent="HoraIntent")
+ok("Hora pela Alexa vem do relógio do PC", st == 200 and resp.get("card", {}).get("title") == _agora.strftime("%H:%M"), texto)
+st, texto, _ = pedir(intent="DataIntent")
+ok("Data pela Alexa vem do relógio do PC", st == 200 and str(_agora.day) in texto, texto)
+_dom = _date.today() + timedelta(days=(6 - _date.today().weekday()) % 7)
+if _dom <= _date.today() + timedelta(days=1):
+    _dom += timedelta(days=7)
+st, texto, resp = pedir(intent="AgendaIntent", slots={"dia": _dom.isoformat()})
+ok("Agenda de domingo (a Alexa manda a data)", st == 200 and texto.startswith("No domingo"), texto[:90])
+st, texto, _ = pedir(intent="PerguntaOQueIntent", slots={"pergunta": "eu tenho no domingo"})
+# (sábado e domingo: "domingo" é amanhã/hoje, então a frase começa diferente)
+ok("Pergunta 'o que eu tenho no domingo' vai para a agenda de domingo",
+   st == 200 and (texto.startswith("No domingo") or _date.today().weekday() >= 5), texto[:90])
 st, texto, _ = pedir(intent="AMAZON.HelpIntent")
 ok("Ajuda", st == 200 and "hoje" in texto.lower(), texto[:80])
 st, texto, _ = pedir(intent="AMAZON.FallbackIntent")
@@ -125,6 +158,10 @@ ok("Fallback não quebra", st == 200 and texto, texto[:80])
 
 st, texto, _ = pedir(intent="PerguntaComoIntent", slots={"pergunta": "vai estar o tempo amanhã"})
 ok("Pergunta sobre clima vai para os dados, não para a IA", st == 200 and "graus" in texto, texto[:80])
+st, texto, _ = pedir(intent="PerguntaQualIntent", slots={"pergunta": "os meus últimos e mails"})
+ok("Pergunta sobre e-mail ('qual os meus últimos e mails') vai para os dados", st == 200 and "e-mail" in texto.lower(), texto[:80])
+st, texto, _ = pedir(intent="PerguntaQualIntent", slots={"pergunta": "são as notícias de hoje"})
+ok("Pergunta sobre notícias vai para as 3 manchetes", st == 200 and texto.startswith("As principais notícias"), texto[:80])
 st, texto, _ = pedir(intent="PerguntaQualIntent", slots={"pergunta": "é minha agenda amanhã"})
 ok("Pergunta sobre agenda vai para os dados, não para a IA", st == 200 and texto.startswith("Amanhã"), texto[:80])
 
@@ -229,6 +266,10 @@ if hub_proc:
     hub_proc.terminate()
 passou = sum(1 for _, c, _ in resultados if c)
 print(f"\nRESULTADO: {passou}/{len(resultados)} testes passaram")
+(REPO / "resultados-testes").mkdir(exist_ok=True)
+(REPO / "resultados-testes" / "alexa.txt").write_text(
+    "\n".join(("PASSOU " if c else "FALHOU ") + n + (f" | {d}" if d else "") for n, c, d in resultados)
+    + f"\n\nRESULTADO: {passou}/{len(resultados)}", encoding="utf-8")
 (PASTA / "testes-alexa-resultado.txt").write_text(
     "\n".join(("PASSOU " if c else "FALHOU ") + n + (f" | {d}" if d else "") for n, c, d in resultados)
     + f"\n\nRESULTADO: {passou}/{len(resultados)}", encoding="utf-8")

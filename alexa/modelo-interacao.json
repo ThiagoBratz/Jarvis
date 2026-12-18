@@ -23,12 +23,22 @@
             "tenho algum compromisso {dia}",
             "qual o próximo compromisso",
             "o que vem agora",
-            "o que eu faço agora"
+            "o que eu faço agora",
+            "mostra a agenda",
+            "mostra minha agenda",
+            "o que eu tenho no {dia}",
+            "o que eu tenho na {dia}",
+            "tenho compromisso {dia}",
+            "tenho compromisso no {dia}",
+            "tenho compromisso na {dia}",
+            "tenho alguma coisa {dia}",
+            "o que tem na agenda {dia}",
+            "minha agenda pra {dia}"
           ],
           "slots": [
             {
               "name": "dia",
-              "type": "DIA"
+              "type": "AMAZON.DATE"
             }
           ]
         },
@@ -51,7 +61,10 @@
             "tá calor",
             "está frio lá fora",
             "preciso de guarda-chuva",
-            "levo guarda-chuva"
+            "levo guarda-chuva",
+            "mostra o clima",
+            "mostra o tempo",
+            "mostra a previsão"
           ],
           "slots": []
         },
@@ -63,16 +76,81 @@
             "me dá o resumo do dia",
             "meu briefing",
             "o briefing",
-            "me dá o briefing",
+            "me dá o briefing"
+          ],
+          "slots": []
+        },
+        {
+          "name": "NoticiasIntent",
+          "slots": [],
+          "samples": [
             "as notícias",
             "quais são as notícias",
             "quais as notícias",
             "me conta as novidades",
             "as novidades",
             "o que está acontecendo",
-            "o que tá rolando"
-          ],
-          "slots": []
+            "o que tá rolando",
+            "mostra as notícias",
+            "as manchetes",
+            "as principais notícias",
+            "quais são as manchetes",
+            "me dá as notícias"
+          ]
+        },
+        {
+          "name": "EmailIntent",
+          "slots": [],
+          "samples": [
+            "meus e-mails",
+            "meus emails",
+            "os e-mails",
+            "tenho e-mail",
+            "tenho e-mail novo",
+            "tenho algum e-mail",
+            "chegou e-mail",
+            "chegou algum e-mail",
+            "o que chegou no meu e-mail",
+            "e-mails não lidos",
+            "quais e-mails eu tenho",
+            "como tá meu e-mail",
+            "mostra os e-mails",
+            "minha caixa de entrada",
+            "lê meus e-mails",
+            "meus últimos e-mails",
+            "quais os meus últimos e-mails",
+            "quais são meus e-mails",
+            "quais os e-mails novos",
+            "e-mails novos"
+          ]
+        },
+        {
+          "name": "HoraIntent",
+          "slots": [],
+          "samples": [
+            "que horas são",
+            "que hora é",
+            "que horas são agora",
+            "me diz as horas",
+            "me fala as horas",
+            "qual a hora",
+            "que hora são",
+            "as horas",
+            "hora certa"
+          ]
+        },
+        {
+          "name": "DataIntent",
+          "slots": [],
+          "samples": [
+            "que dia é hoje",
+            "qual a data de hoje",
+            "qual é a data",
+            "que dia da semana é hoje",
+            "em que dia estamos",
+            "data de hoje",
+            "hoje é que dia"
+          ]
         },
         {
           "name": "BomDiaIntent",
@@ -106,7 +184,13 @@
             "responde {pergunta}",
             "explica {pergunta}",
             "você sabe {pergunta}",
-            "sabe me dizer {pergunta}"
+            "sabe me dizer {pergunta}",
+            "fala sobre {pergunta}",
+            "me fala sobre {pergunta}",
+            "pesquisa sobre {pergunta}",
+            "conta sobre {pergunta}",
+            "diz {pergunta}",
+            "fala {pergunta}"
           ],
           "slots": [
             {
@@ -146,7 +230,16 @@
         },
         {
           "name": "AMAZON.StopIntent",
-          "samples": []
+          "samples": [
+            "valeu",
+            "valeu jarvis",
+            "obrigado",
+            "obrigado jarvis",
+            "só isso",
+            "era só isso",
+            "pode ir",
+            "tchau"
+          ]
         },
         {
           "name": "AMAZON.CancelIntent",
@@ -264,36 +357,6 @@
             "quanto {pergunta}",
             "quantos {pergunta}",
             "quantas {pergunta}"
-          ]
-        }
-      ],
-      "types": [
-        {
-          "name": "DIA",
-          "values": [
-            {
-              "name": {
-                "value": "hoje",
-                "synonyms": [
-                  "agora",
-                  "pra hoje",
-                  "hoje à tarde",
-                  "hoje à noite",
-                  "de hoje"
-                ]
-              }
-            },
-            {
-              "name": {
-                "value": "amanhã",
-                "synonyms": [
-                  "amanha",
-                  "pra amanhã",
-                  "amanhã de manhã",
-                  "de amanhã"
-                ]
-              }
-            }
           ]
         }
       ],
