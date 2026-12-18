@@ -10,6 +10,10 @@ Cada pedido passa por 3 conferências antes de ser respondido:
 2. ID da skill igual ao de ~/.openjarvis/connectors/alexa.json
 3. (opcional) ID do usuário igual ao do alexa.json
 
+Etapa 3.2: a skill da Alexa agora roda na nuvem (alexa_nuvem/, funciona com
+o PC desligado). Esta rota /alexa continua aqui como reserva (e para os
+testes), e a rota POST /ponte recebe da nuvem os recados para o monitor.
+
 Respostas:
 - agenda, clima, e-mail, notícias, resumo do dia: montados com os dados reais
   (hub/frases.py), sem IA. Se a tela do monitor estiver aberta, ela mostra a
@@ -345,6 +349,48 @@ async def responder(dados: dict) -> dict:
             eventos.publicar("cena", nome="inicio")
         return corpo
     return {"version": "1.0", "response": {}}  # SessionEndedRequest e outros
+
+
+# ---------------------------------------------------------------- ponte
+# Etapa 3.2: a Alexa passou a responder da nuvem (alexa_nuvem/). Quando o PC
+# está ligado, a Lambda manda para cá recados curtos para a tela do monitor.
+# Só aceita estes recados fixos (não executa nada) e exige o token secreto
+# "ponte_token" do alexa.json, que o empacotador também grava na Lambda.
+CENAS_DA_PONTE = {"agenda", "clima", "email", "noticias", "resposta", "chamado", "inicio"}
+
+
+@app.post("/ponte")
+async def rota_ponte(request: Request) -> dict:
+    import hmac
+
+    token = str(config_alexa().get("ponte_token", ""))
+    recebido = request.headers.get("x-jarvis-token", "")
+    if not token or not hmac.compare_digest(recebido.encode(), token.encode()):
+        raise HTTPException(403, "Token inválido")
+    corpo = await request.body()
+    if len(corpo) > 8 * 1024:
+        raise HTTPException(413, "Recado grande demais")
+    try:
+        recado = json.loads(corpo)
+        tipo, dados = str(recado.get("tipo", "")), dict(recado.get("dados") or {})
+    except (ValueError, TypeError, AttributeError):
+        raise HTTPException(400, "Recado inválido") from None
+
+    if tipo == "bom_dia":
+        aberta = eventos.tela_aberta()
+        eventos.publicar("bom_dia")
+        if not aberta:
+            await asyncio.to_thread(tela.abrir_tela)  # a tela abre e lê o recado ao carregar
+        log.info("Ponte: bom dia (tela %s)", "aberta" if aberta else "abrindo")
+        return {"ok": True, "tela_aberta": aberta}
+    if tipo == "cena":
+        nome = str(dados.pop("nome", ""))
+        if nome not in CENAS_DA_PONTE:
+            raise HTTPException(400, "Cena desconhecida")
+        limpos = {k: str(v)[:500] for k, v in dados.items() if k in ("dia", "pergunta", "texto")}
+        mostrar_no_monitor(nome, **limpos)
+        return {"ok": True, "tela_aberta": eventos.tela_aberta()}
+    raise HTTPException(400, "Recado desconhecido")
 
 
 # ---------------------------------------------------------------- rota

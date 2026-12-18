@@ -1,0 +1,7 @@
+# Dependências da Alexa na nuvem (função api/alexa.py na Vercel).
+# O JARVIS Hub no PC usa o venv do OpenJarvis (scripts/instalar-dependencias.bat).
+icalendar>=6
+recurring-ical-events>=3
+cryptography>=43
+certifi
+httpx

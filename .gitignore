@@ -224,3 +224,8 @@ __marimo__/
 
 # Resultados dos testes (gerados no PC)
 resultados-testes/
+
+# Alexa na nuvem (Etapa 3.2): dist/ (JARVIS_SEGREDOS.txt) e segredos.json levam chaves
+dist/
+alexa_nuvem/lambda/segredos.json
+.vercel/
