@@ -1,9 +1,11 @@
 # 🤖 JARVIS pessoal
 
 Meu assistente pessoal inspirado no JARVIS do Homem de Ferro: um briefing do dia
-falado, com um orbe animado no monitor e integração com a Alexa.
+falado, com um orbe animado no monitor, e uma Alexa que ficou inteligente de
+verdade. Ela responde da nuvem, **mesmo com o PC desligado**.
 
-> 🚧 Em desenvolvimento: etapas 1 e 2 concluídas. Acompanhe o progresso no [roadmap](#-roadmap).
+> 🚧 Etapas 1, 2, 3, 3.1 e 3.2 concluídas. Falta a publicação (vídeo e post).
+> Veja o [roadmap](#-roadmap).
 
 ## 🧱 Construído sobre o OpenJarvis
 
@@ -16,101 +18,122 @@ OpenJarvis é dos seus autores.
 |---|---|
 | Motor de IA, agentes e ferramentas | Configuração para o meu PC e minha rotina |
 | Comando de briefing (`jarvis digest`) | JARVIS Hub: servidor FastAPI próprio que usa o OpenJarvis como biblioteca |
-| Conectores de dados | Persona em português (`Personas/jarvis-br.md`) e briefing com notícias da Agência Brasil e do Tecnoblog |
-| | Tela em tela cheia com orbe animado e cards de clima e notícias (`hub/`) |
-| | Card e frase de agenda lidos do Google Agenda (o mesmo do Notion Calendar) via iCal |
-| | API em FastAPI para a Alexa *(Etapa 3)* |
-| | Skill "Alexa, pede pro Jarvis…" *(Etapa 3)* |
+| Conectores de dados | Persona em português e briefing com notícias da Agência Brasil e do Tecnoblog |
+| | Tela em tela cheia com orbe animado, cenas de clima (mapa de satélite), agenda, e-mail e notícias (`hub/`) |
+| | Agenda do Google via iCal, caixa de e-mail do Gmail (somente leitura) e voz local com Whisper |
+| | Skill "Alexa, pede pro Jarvis…" rodando na **Vercel** (grátis), com **Gemini** nas perguntas livres (`alexa_nuvem/`, `api/`) |
+| | Ponte nuvem → PC: com o PC ligado, a Alexa acende a cena certa no monitor |
+
+## 🏗️ Arquitetura
+
+```
+                    ┌──────────────────── nuvem (sempre ligada) ────────────────────┐
+ "Alexa, pede pro   │  Echo Spot ─► Alexa ─► Vercel: api/alexa.py ─► núcleo da skill│
+  Jarvis…"          │                        (confere a assinatura)   │      │      │
+                    │                                    clima, agenda,  Gemini     │
+                    │                                    notícias, e-mail (pergunta │
+                    │                                    (dados reais)    livre)    │
+                    └─────────────────────────────────────────┬─────────────────────┘
+                                                              │ ponte com token
+                    ┌──────────────────── PC (opcional) ──────▼─────────────────────┐
+                    │  ngrok ─► POST /ponte (8081) ─► tela do monitor (orbe, cenas) │
+                    │  JARVIS Hub (FastAPI, 127.0.0.1:8080) ─► OpenJarvis + Ollama  │
+                    └───────────────────────────────────────────────────────────────┘
+```
+
+- **PC desligado:** a Alexa responde sozinha, da nuvem (inclusive o briefing do "bom dia").
+- **PC ligado:** ela também acende a cena no monitor, e o "bom dia" começa o briefing na tela.
+- **Princípio do projeto:** fato com número, data ou horário vem dos dados, nunca da IA.
+  A IA só responde perguntas livres e resume assuntos (notícias e e-mails).
 
 ## ▶️ Como rodar
+
+### No PC (tela do JARVIS)
 
 1. Instale o OpenJarvis e o Ollama (ver *Meu ambiente*).
 2. Copie `Personas/jarvis-br.md` para `~/.openjarvis/prompts/personas/` e use as
    configurações de `config/` em `~/.openjarvis/`.
-3. Dê dois cliques em `scripts/instalar-dependencias.bat` (bibliotecas da agenda).
-4. Crie em `~/.openjarvis/connectors/`:
-   - `weather.json`: `{"api_key": "...", "location": "Porto Alegre,BR"}` (chave grátis do OpenWeatherMap)
-   - `agenda.json`: `{"ics_url": "..."}` (Google Agenda → Configurações → Integrar agenda →
-     *Endereço secreto no formato iCal*). Esses dois arquivos têm segredos e **nunca** vão para o Git.
+3. Dê dois cliques em `scripts/instalar-dependencias.bat`.
+4. Crie em `~/.openjarvis/connectors/` (arquivos com segredos, **nunca** vão para o Git):
+   - `weather.json`: `{"api_key": "...", "location": "Porto Alegre,BR"}` (OpenWeatherMap, grátis)
+   - `agenda.json`: `{"ics_url": "..."}` (Google Agenda → *Endereço secreto no formato iCal*)
+   - `email.json`: `scripts/configurar-email.bat` (senha de app do Gmail)
 5. Dê dois cliques em `scripts/iniciar-jarvis.bat`. A tela abre em tela cheia.
-   - **Clique no orbe ou aperte espaço:** o JARVIS fala o briefing do dia.
-   - **R:** gera um briefing novo. **Esc:** para de falar. **Alt+F4:** fecha a tela.
 
-### Como funciona
+### Na nuvem (Alexa)
 
-```
-Navegador (tela cheia)  ──►  JARVIS Hub (FastAPI, 127.0.0.1:8080)  ──►  OpenJarvis (biblioteca)
-  orbe em canvas              /api/clima     → OpenWeatherMap (°C)        conector news_rss
-  cards de vidro              /api/noticias  → conector do OpenJarvis     agente morning_digest
-  voz pt-BR                   /api/briefing  → agente de briefing          Ollama (qwen3.5:2b)
-                              /api/agenda    → Google Agenda (iCal)
-```
-
-O Hub escuta só em `127.0.0.1`, então nada fica exposto na rede.
+Passo a passo em [`alexa_nuvem/README.md`](alexa_nuvem/README.md). Resumindo:
+chave grátis do Gemini (`scripts/configurar-gemini.bat`), projeto na Vercel
+ligado a este repositório e a variável `JARVIS_SEGREDOS` (gerada por
+`scripts/empacotar-alexa-nuvem.bat`). A cada `git push`, a Vercel publica sozinha.
 
 ## 🗺️ Roadmap
 
 - [x] **Etapa 1: Instalar.** OpenJarvis rodando no Windows com modelo local
 - [x] **Etapa 2: Aparência.** Tela cheia com orbe, cards de clima, agenda e notícias, e briefing falado em português
-- [ ] **Etapa 3: Alexa.** API em FastAPI + túnel + skill no Echo Spot
+- [x] **Etapa 3: Alexa.** Skill no Echo Spot, túnel com conferência da assinatura da Amazon
+- [x] **Etapa 3.1: Tela.** Cenas com mapa de satélite, e-mail, modo conversa, voz local (Whisper)
+- [x] **Etapa 3.2: Alexa na nuvem.** Vercel + Gemini: funciona com o PC desligado
 - [ ] **Etapa 4: Publicar.** Vídeo de demonstração e documentação final
 
 ## 🖥️ Meu ambiente
 
 - Windows 11, GTX 1050 Ti (4 GB), 12 GB de RAM
-- IA local com [Ollama](https://ollama.com) (modelo `qwen3.5:2b`)
-- Voz: síntese pt-BR do Microsoft Edge (gratuita, sem instalar nada)
+- IA no PC: [Ollama](https://ollama.com) com `qwen3.5:2b`. IA na nuvem: Gemini (Google AI Studio, plano grátis)
+- Nuvem: Vercel (plano Hobby, grátis). Túnel: ngrok (grátis)
+- Voz: síntese pt-BR do Microsoft Edge e reconhecimento com faster-whisper, local
 - Orçamento: R$ 0, só ferramentas gratuitas
 
-## 🔧 Problemas que resolvi na instalação
+## 🔧 Problemas que resolvi
+
+### Instalação
 
 - **`MSVC build tools not found`:** o OpenJarvis compila uma extensão em Rust
   e precisa do linker da Microsoft. Resolvido instalando o
   *Visual Studio Build Tools* com o workload de C++.
 - **`CUDA error: the provided PTX was compiled with an unsupported toolchain`:**
-  o driver da NVIDIA (560.94, CUDA 12.6) era antigo demais para o Ollama.
-  Resolvido atualizando para o 582.78 (CUDA 13.0).
+  o driver da NVIDIA era antigo demais para o Ollama. Resolvido atualizando o driver.
 - **`jarvis` não reconhecido após instalar:** o Windows Terminal não lia o PATH
   atualizado em abas novas. Resolvido fechando a janela inteira.
 
-## 🔍 Problemas que resolvi na personalização
+### Personalização
 
-- **A persona em português não carregava:** o briefing continuava em inglês.
-  Lendo o código (`morning_digest.py`), descobri que o digest procura a persona
-  num caminho relativo à pasta do terminal ou em `~/.openjarvis/prompts/personas/`.
-  Resolvido copiando o arquivo para essa segunda pasta, que também sobrevive a
-  reinstalações do OpenJarvis.
+- **A persona em português não carregava:** lendo o código (`morning_digest.py`),
+  descobri que o digest procura a persona num caminho relativo à pasta do terminal
+  ou em `~/.openjarvis/prompts/personas/`. Resolvido usando a segunda pasta.
 - **O modelo errava números e datas:** o `qwen3.5:2b` dizia que fazia frio com 30 °C,
   falava em Fahrenheit e trocava o dia da semana. Resolvido separando as tarefas: a
-  saudação, o clima e a agenda são montados pela tela a partir dos dados reais (sem IA),
-  e a IA fica só com o resumo das notícias. A tela também remove parágrafos repetidos.
-- **O G1 não aparecia no briefing:** o site manda a cadeia de certificados
-  incompleta e o Python recusa a conexão (`CERTIFICATE_VERIFY_FAILED`); o conector
-  do OpenJarvis pula o feed sem avisar. Descobri com um script de diagnóstico e
-  troquei pela Agência Brasil.
-- **O briefing inventava dados de fontes desconectadas:** com saúde, agenda e
-  e-mail sem credenciais, o modelo pequeno preenchia o vazio. Resolvido ligando só
-  as seções com dados reais (`sections = ["world"]` e `[digest.world]`), o formato
-  que o `orchestrator.py` lê.
+  saudação, o clima e a agenda são montados a partir dos dados reais (sem IA).
+- **O G1 não aparecia no briefing:** cadeia de certificados incompleta
+  (`CERTIFICATE_VERIFY_FAILED`), e o conector pulava o feed sem avisar. Troquei pela Agência Brasil.
+
+### Alexa e nuvem
+
+- **Endpoint público exposto:** cada pedido passa pela conferência oficial da
+  assinatura da Amazon (`hub/verificacao.py`: certificado, cadeia, Signature-256 e
+  horário de no máximo 150 s), a mesma no PC e na Vercel. Antes de abrir o túnel,
+  desliguei as ferramentas da IA que rodavam comandos no PC (`shell_exec`).
+- **A Amazon encerrou as skills hospedadas por ela (Alexa-hosted) em dezembro de 2026**
+  no meio da migração. Reaproveitei o núcleo (que segue o formato de uma AWS Lambda) e
+  publiquei numa função Python da Vercel, com deploy automático a cada `git push`.
+- **Servidores em UTC:** a hora e a saudação saíam erradas na nuvem. Resolvido fixando
+  o fuso de Brasília no formato POSIX (`TZ=<-03>3`), que funciona sem o banco de fusos.
+- **Os nomes dos modelos do Gemini mudam:** o script de preparação pergunta à API quais
+  modelos a chave pode usar, testa e grava o escolhido; o código ainda tenta reservas.
+- **`Build Failed` no modelo da skill:** a sensibilidade do *fallback* só existe em
+  inglês e alemão. Removida do modelo em pt-BR.
 
 ## 📁 Estrutura
 
 ```
-config/
-  openjarvis.config.toml   # cópia versionada da minha configuração do OpenJarvis
-  news_rss.json            # feeds de notícias do briefing
-Personas/
-  jarvis-br.md             # persona do JARVIS em português (copiar para ~/.openjarvis/prompts/personas/)
-hub/
-  app.py                   # API FastAPI dos cards (clima, notícias, briefing)
-  __main__.py              # inicia o servidor e abre a tela em modo quiosque
-  static/                  # tela: index.html, style.css, app.js (orbe em canvas)
-scripts/
-  iniciar-jarvis.bat       # liga o JARVIS (servidor + tela cheia)
-  instalar-dependencias.bat # bibliotecas extras do Hub (agenda)
-  reiniciar-jarvis.bat     # fecha e liga de novo o Hub e a tela
-  testar-briefing.bat      # testa o conector de notícias e gera o briefing
-  testar-tudo.bat          # 21 testes: Hub, clima, agenda, notícias, briefing e segredos fora do Git
+api/alexa.py               # porta da Alexa na Vercel (confere a assinatura e chama o núcleo)
+alexa_nuvem/lambda/        # núcleo da skill na nuvem: intenções, fontes de dados, Gemini, ponte
+alexa/                     # modelo de interação da skill (pt-BR), ícones e guia da Alexa
+hub/                       # JARVIS Hub (PC): API FastAPI, tela, rota /ponte, frases, e-mail, agenda
+config/                    # cópia versionada da configuração do OpenJarvis e feeds de notícias
+Personas/jarvis-br.md      # persona do JARVIS em português
+scripts/                   # iniciar, reiniciar, configurar chaves, preparar a nuvem e testes
+vercel.json, requirements.txt, .vercelignore   # configuração da função na Vercel
 ```
 
 ## 📄 Licença

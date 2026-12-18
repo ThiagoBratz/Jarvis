@@ -24,7 +24,7 @@ const svgEl = (tag, attrs = {}) => {
   return e;
 };
 
-const iconeClima = (cod, tam = "2x") => `https://openweathermap.org/img/wn/${cod}@${tam}.png`;
+// iconeClima(cod) agora vem de icones.js (ícones próprios em SVG)
 const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const Cenas = (() => {

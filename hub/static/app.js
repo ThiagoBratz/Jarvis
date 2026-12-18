@@ -23,7 +23,8 @@ const estadoParado = () => setEstado(`${saudacao()}, ${NOME} · espaço para o b
 
 function mostrarCard(id, ...conteudo) {
   const card = $(id);
-  card.querySelector(".conteudo").replaceChildren(...conteudo.flat());
+  // replaceChildren escreveria "null" na tela: tira os itens vazios antes
+  card.querySelector(".conteudo").replaceChildren(...conteudo.flat().filter((c) => c !== null && c !== undefined && c !== false));
   card.classList.add("visivel");
 }
 
