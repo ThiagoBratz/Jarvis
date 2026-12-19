@@ -125,84 +125,124 @@ const Cenas = (() => {
   const URL_NOMES = (z, x, y) => `${ESRI}/Reference/World_Boundaries_and_Places/MapServer/tile/${z}/${y}/${x}`;
   const URL_NUVENS = (z, x, y) => `/api/mapa/clouds_new/${z}/${x}/${y}.png`;
 
-  // Uma grade de tiles: zoom do tile (tz), tamanho na tela (ts) e quanto além da
-  // área visível ela cobre (folga), para não aparecer borda enquanto cresce.
-  function grade(destino, larg, alt, lat, lon, tz, ts, url, classe, folga = 1) {
-    const centro = posicaoNoMosaico(lat, lon, tz);
-    const meiaX = Math.ceil((larg * folga) / 2 / ts) + 1, meiaY = Math.ceil((alt * folga) / 2 / ts) + 1;
-    const tx0 = Math.floor(centro.x), ty0 = Math.floor(centro.y), max = 2 ** tz;
-    for (let dx = -meiaX; dx <= meiaX; dx++) {
-      for (let dy = -meiaY; dy <= meiaY; dy++) {
-        const x = (((tx0 + dx) % max) + max) % max, y = ty0 + dy;
-        if (y < 0 || y >= max) continue;
-        const estilo = `left:${(tx0 + dx - centro.x) * ts + larg / 2}px;top:${(y - centro.y) * ts + alt / 2}px;width:${ts}px;height:${ts}px`;
-        destino.append(el("img", { class: classe, style: estilo, alt: "", decoding: "async", src: url(tz, x, y), onerror: classe === "base" ? null : "this.remove()" }));
+  // ---------------------------------------------------------------------
+  // Mapa desenhado num <canvas>: a cada quadro o zoom (z) é recalculado e só
+  // os tiles visíveis são desenhados, já no tamanho certo. Antes eram ~700
+  // <img> sendo reescaladas pelo navegador (por isso travava).
+  //   - nível do tile L = round(z): o tile aparece entre 181 e 362 px
+  //   - no fim do zoom usa L = z + 1 desenhado a 128 px (o dobro de detalhe)
+  //   - por baixo vai o nível L - 1 (tapa buraco enquanto o tile novo carrega)
+  // Os tiles ficam num cache e são pré-carregados quando o clima chega.
+  const tiles = new Map();
+  function tile(url) {
+    let t = tiles.get(url);
+    if (!t) {
+      const img = new Image();
+      img.decoding = "async";
+      t = { img, pronto: false };
+      img.onload = () => { (img.decode ? img.decode() : Promise.resolve()).catch(() => {}).then(() => { t.pronto = true; }); };
+      img.onerror = () => { t.falhou = true; };
+      img.src = url;
+      tiles.set(url, t);
+    }
+    return t;
+  }
+
+  function planoDoMapa(temBairro) {
+    return temBairro ? { de: 11, ate: 15 } : { de: 9, ate: 11 };
+  }
+
+  // Percorre os tiles de um nível que aparecem na tela com o zoom z
+  function cadaTile(lat, lon, L, z, W, H, fazer) {
+    const ts = 256 * 2 ** (z - L);
+    const c = posicaoNoMosaico(lat, lon, L), max = 2 ** L;
+    const x0 = Math.floor(c.x - W / 2 / ts), x1 = Math.floor(c.x + W / 2 / ts);
+    const y0 = Math.max(0, Math.floor(c.y - H / 2 / ts)), y1 = Math.min(max - 1, Math.floor(c.y + H / 2 / ts));
+    for (let ty = y0; ty <= y1; ty++) {
+      for (let tx = x0; tx <= x1; tx++) {
+        fazer(((tx % max) + max) % max, ty, W / 2 + (tx - c.x) * ts, H / 2 + (ty - c.y) * ts, ts);
       }
     }
   }
 
-  // Lista de camadas do zoom: v = nível de zoom que a camada representa.
-  function planoDoMapa(temBairro) {
-    return temBairro
-      ? { de: 11, ate: 15, camadas: [
-          { v: 11, nitida: false, folga: 1, extras: [[URL_NOMES, "nomes"], [URL_NUVENS, "nuvens"]] },
-          { v: 13, nitida: false, folga: 1.5, extras: [[URL_NOMES, "nomes"]] },
-          { v: 15, nitida: true, folga: 1.2, extras: [[URL_RUAS, "ruas"], [URL_NOMES, "nomes"]] }] }
-      : { de: 9, ate: 11, camadas: [
-          { v: 9, nitida: false, folga: 1, extras: [[URL_NOMES, "nomes"]] },
-          { v: 11, nitida: true, folga: 1.3, extras: [[URL_NOMES, "nomes"], [URL_NUVENS, "nuvens"]] }] };
+  function nivelBase(plano, z) {
+    return z >= plano.ate - 0.35 ? plano.ate + 1 : Math.round(z);
   }
 
-  function montarMapa(caixa, lat, lon, temBairro, tamanho) {
-    const larg = tamanho?.larg || caixa.clientWidth || window.innerWidth * 0.78;
-    const alt = tamanho?.alt || caixa.clientHeight || window.innerHeight * 0.61;
-    const plano = planoDoMapa(temBairro);
-    plano.elementos = plano.camadas.map((c) => {
-      const camada = el("div", { class: "mapa-camada" });
-      // base: retina (zoom+1 em 128 px) na camada final; normal nas outras
-      if (c.nitida) grade(camada, larg, alt, lat, lon, c.v + 1, 128, URL_BASE, "base", c.folga);
-      else grade(camada, larg, alt, lat, lon, c.v, 256, URL_BASE, "base", c.folga);
-      // ruas e nomes sempre em 256 px (texto no tamanho certo)
-      for (const [url, cls] of c.extras) grade(camada, larg, alt, lat, lon, c.v, 256, url, cls, c.folga);
-      caixa.append(camada);
-      return { ...c, camada };
-    });
-    return plano;
+  function desenharMapa(m, z) {
+    const cv = m.canvas, ctx = m.ctx;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const W = cv.clientWidth, H = cv.clientHeight;
+    if (!W || !H) return;
+    if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.imageSmoothingQuality = "high";
+    ctx.fillStyle = "#03101c";
+    ctx.fillRect(0, 0, W, H);
+    const L = nivelBase(m.plano, z);
+    const camada = (url, nivel, alfa = 1) => {
+      ctx.globalAlpha = alfa;
+      cadaTile(m.lat, m.lon, nivel, z, W, H, (x, y, px, py, ts) => {
+        const t = tile(url(nivel, x, y));
+        if (t.pronto) ctx.drawImage(t.img, px, py, ts + 0.6, ts + 0.6);   // +0.6: sem fresta entre tiles
+      });
+    };
+    camada(URL_BASE, L - 1);
+    camada(URL_BASE, L);
+    const n = Math.round(z);
+    if (z < m.plano.de + 1.5) camada(URL_NUVENS, Math.min(n, 10), 0.45 * (1 - (z - m.plano.de) / 1.5));
+    if (z > m.plano.ate - 1.2) camada(URL_RUAS, n, 0.55 * Math.min(1, (z - (m.plano.ate - 1.2)) / 0.8));
+    camada(URL_NOMES, n, 0.95);
+    ctx.globalAlpha = 1;
   }
 
-  // Anima o zoom: z vai de "de" até "ate" com aceleração suave. Cada camada é
-  // escalada por 2^(z - v) e aparece quando a anterior já estaria borrada.
-  function animarZoom(plano, duracao = 3300) {
+  function montarMapa(caixa, lat, lon, temBairro) {
+    const canvas = el("canvas", { class: "mapa-canvas" });
+    caixa.append(canvas);
+    const m = { canvas, ctx: canvas.getContext("2d", { alpha: false }), lat, lon, plano: planoDoMapa(temBairro) };
+    preCarregarNiveis(m.lat, m.lon, m.plano);
+    return m;
+  }
+
+  // Pede todos os tiles que o zoom vai usar (do mais longe para o mais perto)
+  function preCarregarNiveis(lat, lon, plano, W = Math.min(window.innerWidth * 0.78, 1500), H = window.innerHeight * 0.61) {
+    for (let z = plano.de; z <= plano.ate + 0.001; z += 0.5) {
+      const L = nivelBase(plano, z), n = Math.round(z);
+      for (const [url, nivel] of [[URL_BASE, L - 1], [URL_BASE, L], [URL_NOMES, n]]) {
+        cadaTile(lat, lon, nivel, z, W, H, (x, y) => tile(url(nivel, x, y)));
+      }
+      if (z > plano.ate - 1.2) cadaTile(lat, lon, n, z, W, H, (x, y) => tile(URL_RUAS(n, x, y)));
+    }
+  }
+
+  // Anima o zoom de plano.de até plano.ate; depois continua redesenhando um
+  // pouco para os últimos tiles que chegarem aparecerem.
+  function animarZoom(m, duracao = 3300) {
     const inicio = performance.now();
     const suave = (k) => (k < 0.5 ? 4 * k * k * k : 1 - (-2 * k + 2) ** 3 / 2);
     return new Promise((fim) => {
+      let terminou = false;
       const passo = (t) => {
+        if (!m.canvas.isConnected) return fim();
         const k = Math.min(1, (t - inicio) / duracao);
-        const z = plano.de + (plano.ate - plano.de) * suave(k);
-        plano.elementos.forEach((c, i) => {
-          const escala = 2 ** (z - c.v);
-          const opac = i === 0 ? 1 : Math.max(0, Math.min(1, (z - (c.v - 1.3)) / 0.9));
-          c.camada.style.transform = `scale(${escala})`;
-          c.camada.style.opacity = opac;
-          // camada de baixo some quando a de cima já cobre tudo (economiza GPU)
-          c.camada.style.visibility = escala > 6 ? "hidden" : "visible";
-        });
-        if (k < 1 && plano.elementos[0].camada.isConnected) requestAnimationFrame(passo); else fim();
+        desenharMapa(m, m.plano.de + (m.plano.ate - m.plano.de) * suave(k));
+        if (k < 1) return requestAnimationFrame(passo);
+        if (!terminou) { terminou = true; fim(); }
+        if (t - inicio < duracao + 6000) setTimeout(() => requestAnimationFrame(passo), 300);
       };
       requestAnimationFrame(passo);
     });
   }
 
-  // Baixa os tiles antes da hora (cache do navegador): o escaneio já abre carregado
   let preCarregado = "";
   function preCarregarMapa(c) {
     const alvo = c && c.mapa && typeof c.mapa.lat === "number" ? c.mapa : (c && typeof c.lat === "number" ? { lat: c.lat, lon: c.lon } : null);
     if (!alvo) return;
-    const chave = `${alvo.lat},${alvo.lon},${Boolean(c.mapa && c.mapa.nome)}`;
+    const temBairro = Boolean(c.mapa && c.mapa.nome);
+    const chave = `${alvo.lat},${alvo.lon},${temBairro}`;
     if (chave === preCarregado) return;
     preCarregado = chave;
-    montarMapa(el("div"), alvo.lat, alvo.lon, Boolean(c.mapa && c.mapa.nome),
-      { larg: Math.min(window.innerWidth * 0.78, 1500), alt: window.innerHeight * 0.61 });
+    preCarregarNiveis(alvo.lat, alvo.lon, planoDoMapa(temBairro));
   }
 
   function graficoHoras(horas) {

@@ -5,20 +5,28 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>J.A.R.V.I.S.</title>
   <link rel="icon" href="favicon.png">
-  <link rel="stylesheet" href="style.css?v=3.3">
+  <!-- Fontes do topo (Google Fonts, grátis). Sem internet, cai na fonte do Windows -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;600&family=Rajdhani:wght@300;500&display=swap">
+  <link rel="stylesheet" href="style.css?v=3.4">
 </head>
 <body data-orbe="parado">
   <div class="grade"></div>
   <div class="vinheta"></div>
 
   <header class="topo">
-    <div>
-      <div id="hora" class="hora">--:--</div>
-      <div id="data" class="data"></div>
+    <div class="relogio">
+      <div class="hora"><span id="hora">--:--</span><small id="segundos">00</small></div>
+      <div id="saudacao-topo" class="saudacao-topo"></div>
     </div>
     <div class="marca">
-      <span>J.A.R.V.I.S.</span>
+      <div class="marca-nome"><i></i><span>J.A.R.V.I.S.</span><i></i></div>
       <small id="status-geral">sistemas online</small>
+    </div>
+    <div class="calendario">
+      <b id="dia-num">--</b>
+      <div><span id="dia-semana"></span><span id="mes-ano"></span></div>
     </div>
   </header>
 
@@ -70,9 +78,9 @@
     </nav>
   </footer>
 
-  <script src="orbe.js?v=3.3"></script>
-  <script src="icones.js?v=3.3"></script>
-  <script src="cenas.js?v=3.3"></script>
-  <script src="app.js?v=3.3"></script>
+  <script src="orbe.js?v=3.4"></script>
+  <script src="icones.js?v=3.4"></script>
+  <script src="cenas.js?v=3.4"></script>
+  <script src="app.js?v=3.4"></script>
 </body>
 </html>

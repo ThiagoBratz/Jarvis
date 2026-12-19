@@ -174,3 +174,42 @@ def criar(titulo: str, status: str = "Fazer") -> dict:
     if resp.status_code != 200:
         raise RuntimeError(_erro(resp))
     return {"id": resp.json()["id"], "titulo": titulo, "status": status}
+
+
+def diagnosticar() -> None:
+    """Mostra o que a integração enxerga (sem mostrar o token)."""
+    try:
+        cfg = _cfg()
+    except NaoConfigurado as erro:
+        print("FALHA:", erro, f"({ARQ})")
+        return
+    cab = _cabecalho(cfg["token"])
+    print(f"Token: {cfg['token'][:4]}…{cfg['token'][-3:]} ({len(cfg['token'])} caracteres)")
+    print("database_id no notion.json:", cfg["banco"])
+    r = httpx.get(f"{API}/users/me", headers=cab, timeout=15)
+    print("1) Token válido?", "SIM" if r.status_code == 200 else f"NÃO ({r.status_code}: {r.text[:150]})")
+    if r.status_code == 200:
+        bot = r.json()
+        print("   Integração:", bot.get("name"), "| workspace:", (bot.get("bot") or {}).get("workspace_name"))
+    r = httpx.post(f"{API}/search", headers=cab, json={"page_size": 50}, timeout=20)
+    if r.status_code == 200:
+        itens = r.json().get("results", [])
+        print(f"2) Páginas/bancos que a integração enxerga: {len(itens)}")
+        for it in itens:
+            if it.get("object") == "database":
+                nome = "".join(t.get("plain_text", "") for t in it.get("title", []))
+            else:
+                props = it.get("properties", {})
+                tit = next((p for p in props.values() if p.get("type") == "title"), {})
+                nome = "".join(t.get("plain_text", "") for t in tit.get("title", []))
+            print(f"   - {it.get('object'):9} {it['id'].replace('-', '')}  {nome or '(sem título)'}")
+    else:
+        print("2) Busca falhou:", r.status_code, r.text[:150])
+    r = httpx.get(f"{API}/databases/{cfg['banco']}", headers=cab, timeout=15)
+    print("3) Acessa a Lista de tarefas?", "SIM" if r.status_code == 200 else f"NÃO ({r.status_code}: {r.json().get('message', '')[:200]})")
+
+
+if __name__ == "__main__":
+    import sys
+    if "--diagnosticar" in sys.argv:
+        diagnosticar()

@@ -183,7 +183,9 @@ const Orbe = (() => {
     const mouseAtivo = s.mouse.perto > 0.02 && !s.arrasto;
     const corP = ouvindo ? COR_OUVINDO : COR_AZUL;
 
-    for (let i = 0; i < N; i++) {
+    // orbe pequeno no canto (durante as cenas): metade das partículas basta e alivia o mapa
+    const pulo = lado < 420 ? 2 : 1;
+    for (let i = 0; i < N; i += pulo) {
       const dentro = i >= NS;
       const desloca = 1 + Math.sin(t / 700 + P.fase[i]) * 0.025 * (1 + e * 4) + s.pulso * 0.06 * Math.sin(P.fase[i] * 3);
       let x = P.x[i] * desloca, y = P.y[i] * desloca, z = P.z[i] * desloca;

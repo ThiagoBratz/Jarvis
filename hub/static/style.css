@@ -35,17 +35,38 @@ html, body {
 .vinheta { position: fixed; inset: 0; pointer-events: none; box-shadow: inset 0 0 18vh rgba(0, 0, 0, 0.75); }
 
 /* ------------------------------------------------------------ topo */
+/* Esquerda: relógio + saudação · Centro: J.A.R.V.I.S. + status · Direita: data */
 .topo {
   position: fixed; top: 0; left: 0; right: 0; z-index: 5;
-  display: flex; justify-content: space-between; align-items: flex-start;
-  padding: 2.4vh 2.6vw;
+  display: grid; grid-template-columns: 1fr auto 1fr; align-items: start;
+  padding: 2.6vh 2.4vw 0;
+  pointer-events: none;
 }
-.hora { font-size: clamp(2.6rem, 6vh, 4.4rem); font-weight: 200; letter-spacing: 0.04em; line-height: 1; }
-.data { color: var(--texto-fraco); font-size: 1.05rem; margin-top: 0.4rem; }
-.marca { text-align: right; padding-top: 0.5rem; }
-.marca span { color: var(--ciano); letter-spacing: 0.6em; font-size: 1rem; }
-.marca small { display: block; margin-top: 0.5rem; font-family: var(--mono); font-size: 0.72rem; letter-spacing: 0.2em; text-transform: uppercase; color: var(--texto-fraco); }
-.marca small::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #3ee39b; box-shadow: 0 0 8px #3ee39b; margin-right: 0.6em; vertical-align: 1px; }
+.relogio { justify-self: start; }
+.hora { font-family: "Rajdhani", "Segoe UI Variable Display", sans-serif; font-weight: 300; font-size: clamp(2.8rem, 7vh, 5rem); line-height: 0.9; letter-spacing: 0.02em; display: flex; align-items: flex-start; gap: 0.3vw; }
+.hora small { font-size: 0.32em; font-weight: 500; color: var(--ciano); margin-top: 0.45em; font-variant-numeric: tabular-nums; min-width: 1.4em; }
+.saudacao-topo { font-family: var(--mono); font-size: 0.7rem; letter-spacing: 0.32em; text-transform: uppercase; color: var(--texto-fraco); margin-top: 1vh; }
+.marca { justify-self: center; text-align: center; }
+.marca-nome { display: flex; align-items: center; gap: 1vw; }
+.marca-nome span {
+  font-family: "Orbitron", "Segoe UI", sans-serif; font-weight: 600; font-size: clamp(1rem, 2.4vh, 1.5rem);
+  letter-spacing: 0.55em; margin-right: -0.55em; color: #dff7ff;
+  text-shadow: 0 0 12px rgba(79, 216, 255, 0.75), 0 0 32px rgba(79, 216, 255, 0.35);
+}
+.marca-nome i { display: block; width: 5vw; height: 1px; background: linear-gradient(90deg, transparent, var(--ciano)); }
+.marca-nome i:last-child { transform: scaleX(-1); }
+.marca small {
+  display: inline-flex; align-items: center; gap: 0.6em; margin-top: 1vh; padding: 0.3vh 0.9vw;
+  font-family: var(--mono); font-size: 0.62rem; letter-spacing: 0.3em; text-transform: uppercase; color: #9fe9c6;
+  border: 1px solid rgba(62, 227, 155, 0.3); border-radius: 999px; background: rgba(62, 227, 155, 0.06);
+}
+.marca small::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #3ee39b; box-shadow: 0 0 8px #3ee39b; animation: piscar 2s ease-in-out infinite; }
+.calendario { justify-self: end; display: flex; align-items: center; gap: 0.8vw; }
+.calendario b { font-family: "Rajdhani", "Segoe UI Variable Display", sans-serif; font-weight: 300; font-size: clamp(2.8rem, 7vh, 5rem); line-height: 0.9; }
+.calendario div { display: flex; flex-direction: column; gap: 0.5vh; border-left: 1px solid var(--borda); padding-left: 0.8vw; }
+.calendario span { font-family: var(--mono); font-size: 0.72rem; letter-spacing: 0.3em; text-transform: uppercase; color: var(--ciano); }
+.calendario span + span { color: var(--texto-fraco); }
+body.em-cena .marca, body.em-cena .calendario { opacity: 0.35; transition: opacity 0.6s; }
 
 /* -------------------------------------------------- colunas de cards */
 .coluna {
@@ -150,15 +171,26 @@ body[data-orbe="ouvindo"] .estado { color: var(--ciano-forte); }
 .voce { font-family: var(--mono); font-size: 0.8rem; color: var(--ciano); letter-spacing: 0.05em; min-height: 1.3em; margin-bottom: 0.3em; }
 .voce:not(:empty)::before { content: "VOCÊ › "; color: var(--texto-fraco); }
 
-.botoes { display: inline-flex; gap: 0.7vw; padding: 0.7vh 0.8vw; border: 1px solid var(--ciano-fraco); border-radius: 999px; background: rgba(4, 16, 28, 0.6); backdrop-filter: blur(8px); }
+.botoes { display: inline-flex; gap: 0.5vw; padding: 0.8vh 0.6vw; border: 1px solid var(--ciano-fraco); border-radius: 16px; background: rgba(4, 16, 28, 0.6); backdrop-filter: blur(8px); }
 .botoes button {
-  display: flex; align-items: center; gap: 0.5em;
-  background: transparent; color: var(--texto); border: 1px solid transparent; border-radius: 999px;
-  padding: 0.7vh 1vw; font: inherit; font-size: 0.86rem; cursor: pointer;
-  transition: background 0.2s, border-color 0.2s, color 0.2s;
+  position: relative; display: grid; place-items: center; width: 46px; height: 46px; padding: 0;
+  background: rgba(79, 216, 255, 0.03); color: var(--texto); border: 1px solid var(--ciano-fraco); border-radius: 12px;
+  font: inherit; cursor: pointer;
+  transition: background 0.2s, border-color 0.2s, transform 0.2s, box-shadow 0.2s;
 }
-.botoes button:hover, .botoes button.ativo { background: rgba(79, 216, 255, 0.12); border-color: var(--borda); color: #fff; }
-.botoes svg { width: 18px; height: 18px; fill: none; stroke: var(--ciano); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.botoes button span, .botoes button kbd { display: none; }
+.botoes button:hover, .botoes button.ativo { background: rgba(79, 216, 255, 0.14); border-color: var(--ciano); transform: translateY(-3px); box-shadow: 0 6px 20px rgba(79, 216, 255, 0.25); }
+.botoes button:active { transform: translateY(0) scale(0.95); }
+/* nome do botão (e a tecla) aparecem em cima com o mouse */
+.botoes button::after {
+  content: attr(data-dica); position: absolute; bottom: calc(100% + 12px); left: 50%;
+  transform: translate(-50%, 6px); opacity: 0; pointer-events: none; white-space: nowrap;
+  font-family: var(--mono); font-size: 0.72rem; letter-spacing: 0.12em; color: #fff;
+  background: rgba(6, 24, 40, 0.95); border: 1px solid var(--borda); border-radius: 8px; padding: 0.6vh 0.7vw;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5); transition: opacity 0.18s, transform 0.18s;
+}
+.botoes button:hover::after { opacity: 1; transform: translate(-50%, 0); }
+.botoes svg { width: 20px; height: 20px; fill: none; stroke: var(--ciano); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .botoes button[data-acao="briefing"] svg path, .botoes button[data-acao="parar"] svg rect { fill: var(--ciano); stroke: none; }
 .botoes kbd { font-family: var(--mono); font-size: 0.64rem; color: var(--texto-fraco); border: 1px solid var(--ciano-fraco); border-radius: 4px; padding: 0 0.35em; }
 .botao-mic { border-color: var(--borda) !important; }
@@ -185,6 +217,9 @@ body.em-cena .cena { opacity: 1; transform: translate(-50%, 0); pointer-events: 
   60% { filter: blur(0) brightness(1.1); }
   to { opacity: 1; transform: none; filter: none; clip-path: inset(0 0 0 0 round 18px); }
 }
+/* o painel do clima entra sem desfoque (o desfoque em cima do mapa pesava na placa de vídeo) */
+.painel.painel-clima { animation-name: entrar-leve; }
+@keyframes entrar-leve { from { opacity: 0; transform: translateY(2vh) scale(1.015); } }
 /* painel antigo saindo enquanto o novo entra */
 .painel.saindo { animation: sair 0.7s var(--suave) forwards; pointer-events: none; z-index: 0; }
 @keyframes sair { to { opacity: 0; transform: translateY(-1.4vh) scale(0.965); filter: blur(8px); } }
@@ -232,6 +267,7 @@ body[data-cena="saudacao"] .orbe-caixa { left: calc(50% + min(39vw, 750px) - 4vw
 .escaneio { position: absolute; inset: 0; overflow: hidden; background: #050d16; transition: opacity 0.8s; }
 .mapa { position: absolute; inset: 0; overflow: hidden; }
 .mapa-camada { position: absolute; inset: 0; transform-origin: 50% 50%; }
+.mapa-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; filter: saturate(0.95) brightness(0.92) contrast(1.08); }
 .mapa img { position: absolute; width: 256px; height: 256px; max-width: none; }
 .mapa img.base { filter: saturate(0.95) brightness(0.92) contrast(1.08); }
 .mapa img.nuvens { opacity: 0.6; filter: brightness(1.6) hue-rotate(160deg); }
@@ -441,6 +477,7 @@ body[data-cena="saudacao"] .orbe-caixa { left: calc(50% + min(39vw, 750px) - 4vw
 @keyframes aviso { from { opacity: 0; transform: translateY(-14px) scale(0.96); } }
 
 /* janela (confirmar / digitar) */
+.janela[hidden] { display: none !important; }
 .janela { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; background: rgba(1, 5, 10, 0); backdrop-filter: blur(0); transition: background 0.3s, backdrop-filter 0.3s; }
 .janela.aberta { background: rgba(1, 5, 10, 0.6); backdrop-filter: blur(6px); }
 .janela-caixa {

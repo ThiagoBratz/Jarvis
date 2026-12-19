@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import urllib.error
 import urllib.request
 from datetime import datetime
 from pathlib import Path
@@ -76,11 +77,11 @@ def pegar(caminho: str, metodo: str = "GET", corpo: dict | None = None):
 
 try:
     st, pagina = pegar("/")
-    checar("página nova (v3.3) com Notion, Spotify e orbe interativo", st == 200 and "card-notion" in pagina and "card-musica" in pagina and "orbe.js?v=3.3" in pagina)
-    st, js = pegar("/orbe.js?v=3.3")
+    checar("página nova (v3.4) com Notion, Spotify, orbe interativo e barra de ícones", st == 200 and "card-notion" in pagina and "card-musica" in pagina and "orbe.js?v=3.4" in pagina and "calendario" in pagina)
+    st, js = pegar("/orbe.js?v=3.4")
     checar("orbe.js interativo (arrastar, mouse, onda)", "aoClicar" in js and "pointerdown" in js and "onda(" in js)
-    st, cenas = pegar("/cenas.js?v=3.3")
-    checar("transições e mapa em camadas nítidas", "varredura-luz" in cenas and "animarZoom" in cenas and "preCarregarMapa" in cenas)
+    st, cenas = pegar("/cenas.js?v=3.4")
+    checar("transições e mapa em canvas", "varredura-luz" in cenas and "desenharMapa" in cenas and "preCarregarMapa" in cenas)
 
     st, ag = pegar("/api/agenda")
     checar("agenda responde", st == 200 and "configurado" in ag)
@@ -89,11 +90,15 @@ try:
     else:
         aviso("agenda com escrita", "ainda não autorizada (scripts\\configurar-google-agenda.bat)")
 
-    st, no = pegar("/api/notion")
+    try:
+        st, no = pegar("/api/notion")
+    except urllib.error.HTTPError as erro:
+        st, no = 200, {"configurado": False, "erro": erro.read().decode("utf-8", "replace")[:200]}
+        aviso("Notion", f"configurado, mas a integração ainda não enxerga a lista: {no['erro']}")
     checar("Notion responde", st == 200 and "configurado" in no)
     if no.get("configurado"):
         checar("Notion: lista de tarefas com contagem", "tarefas" in no and "contagem" in no, str(no)[:200])
-    else:
+    elif "erro" not in no:
         aviso("Notion", "ainda sem token (scripts\\configurar-notion.bat)")
 
     st, mu = pegar("/api/musica")

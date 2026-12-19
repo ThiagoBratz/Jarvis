@@ -19,7 +19,7 @@ function saudacao() {
 }
 
 const setEstado = (texto) => { $("estado").textContent = texto; };
-const estadoParado = () => setEstado(`${saudacao()}, ${NOME} · espaço para o briefing · M para falar`);
+const estadoParado = () => setEstado("clique no orbe ou espaço para o briefing · M para falar");
 
 function mostrarCard(id, ...conteudo) {
   const card = $(id);
@@ -32,8 +32,20 @@ function mostrarCard(id, ...conteudo) {
 function atualizarRelogio() {
   const agora = new Date();
   $("hora").textContent = agora.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
-  const data = agora.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
-  $("data").textContent = data.charAt(0).toUpperCase() + data.slice(1);
+  $("segundos").textContent = String(agora.getSeconds()).padStart(2, "0");
+  const h = agora.getHours();
+  $("saudacao-topo").textContent = `${h < 5 ? "Boa madrugada" : h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite"}, Thiago`;
+  $("dia-num").textContent = String(agora.getDate()).padStart(2, "0");
+  $("dia-semana").textContent = agora.toLocaleDateString("pt-BR", { weekday: "long" }).replace("-feira", "");
+  $("mes-ano").textContent = agora.toLocaleDateString("pt-BR", { month: "long", year: "numeric" }).replace(" de ", " ");
+}
+// Barra de baixo: o nome e a tecla de cada botão viram a dica que aparece com o mouse
+for (const b of document.querySelectorAll(".botoes button")) {
+  const nome = b.querySelector("span")?.textContent.trim() || b.title;
+  const tecla = b.querySelector("kbd")?.textContent.trim();
+  b.dataset.dica = tecla ? `${nome}  ·  ${tecla}` : nome;
+  b.setAttribute("aria-label", nome);
+  b.removeAttribute("title");
 }
 
 // ---------------------------------------------------------- dados + cards

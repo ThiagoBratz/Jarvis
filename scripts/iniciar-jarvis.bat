@@ -1,8 +1,6 @@
 @echo off
-title JARVIS Hub - deixe esta janela aberta
+rem Abre o JARVIS: liga o icone da bandeja (que liga o Hub escondido, sem janela preta)
+rem e abre a tela. Se ja estiver tudo ligado, so traz a tela para a frente.
+rem Para ver erros numa janela: iniciar-jarvis-console.bat (log: %USERPROFILE%\.openjarvis\hub.log)
 cd /d "%~dp0.."
-set PYTHONUTF8=1
-set PYTHONIOENCODING=utf-8
-echo Iniciando o JARVIS Hub em http://127.0.0.1:8080 ...
-echo (para fechar a tela cheia: Alt+F4. Para desligar o JARVIS: feche esta janela)
-"%LOCALAPPDATA%\OpenJarvis\src\.venv\Scripts\python.exe" -m hub > "%USERPROFILE%\.openjarvis\hub.log" 2>&1
+start "" "%LOCALAPPDATA%\OpenJarvis\src\.venv\Scripts\pythonw.exe" -m hub.bandeja --abrir
