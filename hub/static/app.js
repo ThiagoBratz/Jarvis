@@ -138,7 +138,7 @@ async function carregarEmail() {
 }
 
 // ---------------------------------------------------- Notion (tarefas)
-const COR_STATUS = { Fazendo: "fazendo", Fazer: "fazer" };
+const PRIORIDADE = { high: "alta", medium: "média", low: "baixa" };
 async function carregarNotion() {
   try {
     const d = await api("/api/notion");
@@ -152,12 +152,13 @@ async function carregarNotion() {
     const lista = d.tarefas.slice(0, 4);
     mostrarCard("card-notion",
       el("div", { class: "notion-topo" },
-        el("span", { class: "pilula fazendo" }, el("b", {}, d.contagem.fazendo), "fazendo"),
+        el("span", { class: "pilula fazendo" }, el("b", {}, d.contagem.fazendo), "em andamento"),
         el("span", { class: "pilula fazer" }, el("b", {}, d.contagem.fazer), "a fazer"),
         el("span", { class: "pilula feito" }, el("b", {}, d.contagem.feito), "feitas")),
       lista.length ? el("ul", { class: "tarefas" }, lista.map((t) =>
-        el("li", { class: COR_STATUS[t.status.trim()] || "", "data-id": t.id, title: "Clique para avançar: Fazer → Fazendo → Feito" },
-          el("i", { class: "marca" }), el("span", {}, t.titulo))))
+        el("li", { class: t.etapa, "data-id": t.id, title: `${t.status || "Sem status"} · clique para avançar (não iniciada → em andamento → concluída)` },
+          el("i", { class: "marca" }), el("span", {}, t.titulo),
+          t.prioridade ? el("em", { class: `prio ${t.prioridade.toLowerCase()}` }, PRIORIDADE[t.prioridade.toLowerCase()] || t.prioridade) : null)))
         : el("p", { class: "vazio" }, "Nenhuma tarefa aberta. Lista zerada!"),
       d.tarefas.length > lista.length ? el("small", { class: "mais" }, `+ ${d.tarefas.length - lista.length} na lista`) : null);
   } catch (erro) {
@@ -171,9 +172,10 @@ async function avancarTarefa(li) {
   li.classList.add("mudando");
   try {
     const r = await api(`/api/notion/${li.dataset.id}/avancar`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
-    li.className = `${COR_STATUS[r.status.trim()] || (r.status.startsWith("Feito") ? "feito" : "")} mudando`;
-    avisar(r.status.startsWith("Feito") ? `Feito: ${li.textContent} 🙌` : `${li.textContent} → ${r.status}`);
-    setTimeout(carregarNotion, r.status.startsWith("Feito") ? 900 : 300);
+    const nome = li.querySelector("span").textContent;
+    li.className = `${r.etapa} mudando`;
+    avisar(r.etapa === "feito" ? `Concluída: ${nome} 🙌` : `${nome} → ${r.status}`);
+    setTimeout(carregarNotion, r.etapa === "feito" ? 900 : 300);
   } catch (erro) {
     li.classList.remove("mudando");
     avisar(erro.message, { erro: true });
@@ -340,7 +342,7 @@ function fraseEmail() {
 function fraseTarefas() {
   const d = dados.notion;
   if (!d) return "";
-  const fazendo = d.tarefas.filter((t) => t.status.trim() === "Fazendo").map((t) => t.titulo);
+  const fazendo = d.tarefas.filter((t) => t.etapa === "fazendo").map((t) => t.titulo);
   const n = d.tarefas.length;
   if (!n) return "Sua lista de tarefas no Notion está zerada.";
   let f = `No Notion, você tem ${n} ${n === 1 ? "tarefa aberta" : "tarefas abertas"}.`;

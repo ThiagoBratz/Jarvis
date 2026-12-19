@@ -499,3 +499,9 @@ body[data-cena="saudacao"] .orbe-caixa { left: calc(50% + min(39vw, 750px) - 4vw
 .janela-botoes button { padding: 0.9vh 1.2vw; border-radius: 999px; border: 1px solid var(--borda); background: transparent; color: var(--texto); font: inherit; cursor: pointer; }
 .janela-botoes button.primario { background: var(--ciano); color: #02121f; border-color: var(--ciano); font-weight: 600; }
 .janela-botoes kbd { font-family: var(--mono); font-size: 0.62rem; opacity: 0.7; }
+
+/* prioridade da tarefa (Notion) */
+.tarefas li span { flex: 1; }
+.tarefas .prio { flex: none; font-style: normal; font-family: var(--mono); font-size: 0.6rem; letter-spacing: 0.1em; text-transform: uppercase; padding: 0.1vh 0.4vw; border-radius: 4px; border: 1px solid var(--ciano-fraco); color: var(--texto-fraco); }
+.tarefas .prio.high { color: #ffd166; border-color: #ffd16666; }
+.tarefas .prio.medium { color: #c9a7ff; border-color: #c9a7ff55; }

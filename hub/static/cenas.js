@@ -408,17 +408,17 @@ const Cenas = (() => {
   // ------------------------------------------------- tarefas (Notion)
   function tarefas(d) {
     const abertas = d.tarefas || [];
-    const fazendo = abertas.filter((t) => t.status.trim() === "Fazendo");
-    abrir("tarefas", "Notion · lista de tarefas",
+    const fazendo = abertas.filter((t) => t.etapa === "fazendo");
+    abrir("tarefas", "Notion · tasks",
       el("div", { class: "painel-lista" },
         el("div", { class: "pl-lado" },
           el("div", { class: "pl-num" }, abertas.length),
           el("div", { class: "pl-legenda" }, abertas.length === 1 ? "tarefa aberta" : "tarefas abertas", el("br"),
             `${fazendo.length} em andamento · ${d.contagem?.feito ?? 0} feitas`)),
         abertas.length ? el("ul", { class: "pl-itens" }, abertas.slice(0, 6).map((t, i) =>
-          el("li", { class: t.status.trim() === "Fazendo" ? "agora" : "", style: `animation-delay:${0.15 + i * 0.1}s` },
-            el("div", { class: "quando" }, t.status.trim() === "Fazendo" ? "fazendo" : "a fazer"),
-            el("div", {}, el("strong", {}, t.titulo)))))
+          el("li", { class: t.etapa === "fazendo" ? "agora" : "", style: `animation-delay:${0.15 + i * 0.1}s` },
+            el("div", { class: "quando" }, t.etapa === "fazendo" ? "em andamento" : "a fazer"),
+            el("div", {}, el("strong", {}, t.titulo), el("span", {}, t.prioridade ? `prioridade ${t.prioridade.toLowerCase()}` : "")))))
           : el("p", { class: "vazio", style: "align-self:center;font-size:1.3rem" }, "Nenhuma tarefa aberta. Lista zerada!")));
   }
 
