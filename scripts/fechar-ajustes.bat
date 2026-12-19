@@ -15,7 +15,7 @@ if not errorlevel 1 (
   echo BLOQUEADO: arquivo secreto no commit. Avise o Claude.
   goto fim
 )
-git commit -m "Widget do Notion usa a Table tasks/ ideas (Status e Priority)" -m "Entende colunas de status do Notion (Nao iniciada / Em andamento / Concluido) e as antigas (Fazer / Fazendo / Feito), ordena por andamento e prioridade, mostra a prioridade no card e na cena, e script usar-tasks-notion.bat para trocar a tabela sem mexer no token." >> "%LOG%" 2>&1
+git commit -m "Alinha os cards das duas colunas e o relogio com a data" -m "As colunas comecam e terminam na mesma altura, cada card ocupa um terco da coluna, e o relogio e o dia do topo ficam com o mesmo tamanho e na mesma linha." >> "%LOG%" 2>&1
 git push >> "%LOG%" 2>&1
 echo CODIGO_PUSH=%errorlevel% >> "%LOG%"
 git log -1 --oneline >> "%LOG%" 2>&1
